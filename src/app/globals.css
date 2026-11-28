@@ -42,6 +42,16 @@
   --color-feedback-error: #d93a3f;
   --color-feedback-error-on-depth: #ff6a6a;
 
+  /* Visualization palette (Figma viz/* variables) */
+  --color-viz-grid-floor: #2a2a28;
+  --color-viz-intake: #a3ae8a;
+  --color-viz-combustion: #6e8a1a;
+  --color-viz-combustion-core: #a3be2a;
+  --color-viz-exhaust: #5c5a55;
+  --color-viz-field-line: #f5f5f3;
+  --color-viz-charge-positive: #e5484d;
+  --color-viz-charge-negative: #3e7bfa;
+
   /* Fonts (set by next/font in the root layout) */
   --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
@@ -309,4 +319,45 @@
 /* Lock page scroll while a modal dialog (mobile menu) is open. */
 html:has(dialog[open]:modal) {
   overflow: hidden;
+}
+
+/* Viewer range input (Figma Slider 40:1323): 2px track, filled part in
+   on-depth-primary, 16px handle. --fill is set inline (0–100%). */
+.viewer-range {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 16px;
+  background: linear-gradient(
+      to right,
+      var(--color-on-depth-primary) 0 var(--fill, 0%),
+      var(--color-depth-line-strong) var(--fill, 0%) 100%
+    )
+    center / 100% 2px no-repeat;
+  cursor: pointer;
+}
+.viewer-range::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: var(--color-on-depth-primary);
+  border: 0;
+}
+.viewer-range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: var(--color-on-depth-primary);
+  border: 0;
+}
+.viewer-range:focus-visible {
+  outline: none;
+}
+.viewer-range:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 2px var(--color-ink-primary), 0 0 0 5px var(--color-signal-base);
+}
+.viewer-range:focus-visible::-moz-range-thumb {
+  box-shadow: 0 0 0 2px var(--color-ink-primary), 0 0 0 5px var(--color-signal-base);
 }

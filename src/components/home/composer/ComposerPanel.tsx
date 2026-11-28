@@ -1,6 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState, type SubmitEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type SubmitEvent,
+} from "react";
 import { Button } from "@/components/ui/Button";
 import { CornerTicks } from "@/components/ui/CornerTicks";
 import { Icon } from "@/components/ui/Icon";
@@ -43,6 +52,20 @@ const RENDERER_HELP: Record<RendererChoice, string> = {
 const MAX_CONCEPT_LENGTH = 200;
 const MAX_INSTRUCTION_LENGTH = 500;
 
+const noopSubscribe = () => () => {};
+const readGenerationParam = () => new URL(window.location.href).searchParams.get("generation");
+const readNothing = () => null;
+
+function readStoredSummary(id: string): RequestSummary {
+  try {
+    const stored = sessionStorage.getItem(`zaxis:generation:${id}`);
+    if (stored) return JSON.parse(stored) as RequestSummary;
+  } catch {
+    // Unreadable storage: fall back to a generic summary.
+  }
+  return { title: "Your request", instruction: "", renderer: "auto" };
+}
+
 function formatBytes(bytes: number) {
   return bytes >= 1024 * 1024
     ? `${(bytes / 1024 / 1024).toFixed(1)} MB`
@@ -75,19 +98,18 @@ export function ComposerPanel() {
   const modeRef = useRef<HTMLDivElement>(null);
   const chipsRef = useRef<HTMLDivElement>(null);
 
-  // Resume a request after a refresh (?generation=…). The summary is kept in
-  // sessionStorage; the image preview itself cannot survive a reload.
-  useEffect(() => {
-    const id = new URL(window.location.href).searchParams.get("generation");
-    if (!id) return;
-    let summary: RequestSummary = { title: "Your request", instruction: "", renderer: "auto" };
-    try {
-      const stored = sessionStorage.getItem(`zaxis:generation:${id}`);
-      if (stored) summary = JSON.parse(stored) as RequestSummary;
-    } catch {
-      // Ignore unreadable storage; the generic summary is fine.
-    }
-    setGeneration({ id, summary });
+  // Resume a request after a refresh (?generation=…). Read from the URL as an
+  // external store: null on the server, the real value on the client.
+  const resumeId = useSyncExternalStore(noopSubscribe, readGenerationParam, readNothing);
+  const [resumeDismissed, setResumeDismissed] = useState(false);
+  const resumed = useMemo(
+    () => (resumeId ? { id: resumeId, summary: readStoredSummary(resumeId) } : null),
+    [resumeId],
+  );
+  const activeGeneration = generation ?? (resumeDismissed ? null : resumed);
+  const clearGeneration = useCallback(() => {
+    setGeneration(null);
+    setResumeDismissed(true);
   }, []);
 
   // Revoke object URLs we no longer show.
@@ -101,14 +123,14 @@ export function ComposerPanel() {
   const chooseExample = useCallback((id: ConceptId) => {
     const c = CONCEPTS.find((x) => x.id === id);
     if (!c) return;
-    setGeneration(null);
+    clearGeneration();
     setMode("text");
     setConcept(c.prompt);
     setRenderer(c.renderer);
     setExample(c.id);
     setFormError(null);
     requestAnimationFrame(() => conceptRef.current?.focus({ preventScroll: true }));
-  }, []);
+  }, [clearGeneration]);
 
   // Page-level CTAs (header "Try it", closing CTA, accordion "Try this
   // example") are plain anchors to #try. They carry data attributes that the
@@ -120,11 +142,11 @@ export function ComposerPanel() {
       const action = el.dataset.composerAction;
       requestAnimationFrame(() => {
         if (action === "upload") {
-          setGeneration(null);
+          clearGeneration();
           setMode("image");
           requestAnimationFrame(() => fileInputRef.current?.focus({ preventScroll: true }));
         } else if (action === "examples") {
-          setGeneration(null);
+          clearGeneration();
           requestAnimationFrame(() =>
             chipsRef.current?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true }),
           );
@@ -140,7 +162,7 @@ export function ComposerPanel() {
       document.removeEventListener("click", onClick);
       window.removeEventListener(COMPOSER_PREFILL_EVENT, onPrefill);
     };
-  }, [chooseExample]);
+  }, [chooseExample, clearGeneration]);
 
   const onFiles = useCallback((files: FileList | null) => {
     const file = files?.[0];
@@ -233,7 +255,7 @@ export function ComposerPanel() {
   };
 
   const backToInput = (focus?: "instruction") => {
-    setGeneration(null);
+    clearGeneration();
     const url = new URL(window.location.href);
     url.searchParams.delete("generation");
     window.history.replaceState(null, "", url);
@@ -249,16 +271,16 @@ export function ComposerPanel() {
     >
       <CornerTicks />
       <div aria-live="polite" className="sr-only">
-        {generation ? "Your visualization request has started." : ""}
+        {activeGeneration ? "Your visualization request has started." : ""}
       </div>
 
-      {generation ? (
+      {activeGeneration ? (
         <StatusPanel
-          generationId={generation.id}
-          summary={generation.summary}
+          generationId={activeGeneration.id}
+          summary={activeGeneration.summary}
           onBack={() => backToInput()}
           onRetry={() => {
-            setGeneration(null);
+            clearGeneration();
             void submit();
           }}
           onAddContext={() => backToInput("instruction")}
@@ -367,7 +389,9 @@ export function ComposerPanel() {
               ref={chipsRef}
               role="group"
               aria-labelledby={`${ids}-examples`}
-              className="flex flex-wrap gap-2"
+              // Mobile: one scrollable row, clipped at the card edge as in
+              // Figma 17:1489. Desktop: chips wrap.
+              className="-mx-5 flex snap-x scroll-px-5 gap-2 -my-1 overflow-x-auto px-5 py-1 [scrollbar-width:none] lg:mx-0 lg:my-0 lg:flex-wrap lg:overflow-visible lg:px-0 lg:py-0 [&::-webkit-scrollbar]:hidden"
             >
               {CONCEPTS.map((c) => (
                 <ExampleChip
@@ -417,7 +441,7 @@ function ExampleChip({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "group focus-ring focus-ring-bordered flex h-9 items-center gap-2 rounded-xs px-3 whitespace-nowrap transition-colors duration-120 ease-out",
+        "group focus-ring focus-ring-bordered flex h-9 shrink-0 snap-start items-center gap-2 rounded-xs px-3 whitespace-nowrap transition-colors duration-120 ease-out",
         // Extend the hit area to 44px without changing the 36px chip.
         "before:absolute before:inset-x-0 before:-inset-y-1 before:content-['']",
         selected

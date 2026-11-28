@@ -149,7 +149,7 @@ export const Dropzone = forwardRef<HTMLInputElement, DropzoneProps>(function Dro
           {/* Touch: primary "Choose an image" button (visual only; the label opens the picker) */}
           <span
             aria-hidden="true"
-            className="type-label-button flex h-13 w-full items-center justify-center rounded-xs bg-ink-primary px-6 text-on-depth-primary lg:hidden"
+            className="type-label-button flex h-13 w-full shrink-0 items-center justify-center rounded-xs bg-ink-primary px-6 text-on-depth-primary lg:hidden"
           >
             Choose an image
           </span>

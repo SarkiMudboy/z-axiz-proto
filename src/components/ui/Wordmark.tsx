@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { cn } from "@/lib/utils/cn";
 import type { Surface } from "./Button";
 
 /**
@@ -23,7 +24,7 @@ export function Wordmark({
       height={height}
       priority
       unoptimized
-      className={className}
+      className={cn("block", className)}
     />
   );
 }

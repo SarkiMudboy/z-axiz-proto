@@ -34,7 +34,7 @@ export function SegmentedControl<T extends string>({
             <label
               key={option.value}
               className={cn(
-                "focus-ring-within type-ui-label flex h-10 min-w-0 flex-1 cursor-pointer items-center justify-center rounded-xs px-4 text-center whitespace-nowrap transition-colors duration-120 ease-out",
+                "focus-ring-within type-ui-label flex h-10 min-w-0 flex-1 cursor-pointer items-center justify-center rounded-xs px-3 lg:px-4 text-center whitespace-nowrap transition-colors duration-120 ease-out",
                 selected
                   ? "bg-ink-primary text-on-depth-primary"
                   : "text-ink-secondary hover:bg-paper-raised hover:text-ink-primary",

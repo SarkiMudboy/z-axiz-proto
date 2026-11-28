@@ -59,7 +59,7 @@ export function SiteHeader() {
         isPaper ? "border-paper-line bg-paper-base" : "border-depth-line bg-depth-base",
       )}
     >
-      <div className="page-container flex h-15 items-center justify-between lg:h-18">
+      <div className="page-container flex h-[59px] items-center justify-between lg:h-[71px]">
         <a href="#top" className="focus-ring flex items-center gap-3 rounded-xs">
           <Wordmark surface={surface} height={24} className="hidden lg:block" />
           <Wordmark surface={surface} height={20} className="lg:hidden" />
@@ -69,7 +69,7 @@ export function SiteHeader() {
         <nav aria-label="Primary" className="hidden items-center gap-10 lg:flex">
           <ul className="flex items-start gap-8">
             {NAV_LINKS.map((link) => (
-              <li key={link.href}>
+              <li key={link.href} className="flex">
                 <TextLink kind="nav" surface={surface} href={link.href}>
                   {link.label}
                 </TextLink>

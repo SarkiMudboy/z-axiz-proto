@@ -48,7 +48,7 @@ export function SiteFooter() {
             </h2>
             <ul className="flex flex-col items-start gap-3">
               {column.links.map((link) => (
-                <li key={link.label}>
+                <li key={link.label} className="flex">
                   <TextLink kind="footer" surface="depth" href={link.href}>
                     {link.label}
                   </TextLink>
