@@ -1,0 +1,10 @@
+<svg width="137" height="97" viewBox="0 0 137 97" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Corner Ticks">
+<g id="Surface=Paper">
+<path id="Tick TL" d="M0.5 12.5V0.5H12.5" stroke="#111111"/>
+<path id="Tick TR" d="M124.5 0.5H136.5V12.5" stroke="#111111"/>
+<path id="Tick BL" d="M0.5 84.5V96.5H12.5" stroke="#111111"/>
+<path id="Tick BR" d="M136.5 84.5V96.5H124.5" stroke="#111111"/>
+</g>
+</g>
+</svg>

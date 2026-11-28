@@ -1,0 +1,312 @@
+@import "tailwindcss";
+
+/*
+ * z-axis design tokens.
+ * Source of truth: Figma variables (file ps8sDxMrzS3CSv0PftAZUy) and
+ * docs/handoff/homepage.md §2. Names match the Figma variable names.
+ */
+@theme {
+  /* Paper surfaces */
+  --color-paper-base: #f5f5f3;
+  --color-paper-raised: #ffffff;
+  --color-paper-sunken: #ecebe7;
+  --color-paper-grid: #e6e4df;
+  --color-paper-line: #dad8d2;
+  --color-paper-line-strong: #bdbab2;
+
+  /* Ink (text on paper) */
+  --color-ink-primary: #111111;
+  --color-ink-secondary: #4a4944;
+  --color-ink-muted: #6f6d66;
+
+  /* Depth surfaces */
+  --color-depth-canvas: #0b0b0b;
+  --color-depth-base: #101010;
+  --color-depth-raised: #181817;
+  --color-depth-overlay: #212120;
+  --color-depth-line: #2c2b29;
+  --color-depth-line-strong: #43413d;
+
+  /* Text on depth */
+  --color-on-depth-primary: #f5f5f3;
+  --color-on-depth-secondary: #bdbab3;
+  --color-on-depth-muted: #85827b;
+
+  /* Signal accent */
+  --color-signal-base: #d4f53c;
+  --color-signal-ink: #111111;
+
+  /* Feedback */
+  --color-feedback-warning: #b87512;
+  --color-feedback-warning-on-depth: #f2b544;
+  --color-feedback-error: #d93a3f;
+  --color-feedback-error-on-depth: #ff6a6a;
+
+  /* Fonts (set by next/font in the root layout) */
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-serif: var(--font-newsreader), ui-serif, Georgia, serif;
+
+  /* Radius */
+  --radius-xs: 2px;
+  --radius-s: 6px;
+  --radius-m: 10px;
+
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* ---------------------------------------------------------------------------
+ * Typography. Figma letter spacing is a % of font size; values are converted.
+ * ------------------------------------------------------------------------- */
+@utility type-display-xl {
+  font-family: var(--font-serif);
+  font-weight: 300;
+  font-size: 80px;
+  line-height: 80px;
+  letter-spacing: -2.4px;
+}
+@utility type-display-xl-mobile {
+  font-family: var(--font-serif);
+  font-weight: 300;
+  font-size: 44px;
+  line-height: 46px;
+  letter-spacing: -1.1px;
+}
+@utility type-display-l {
+  font-family: var(--font-serif);
+  font-weight: 300;
+  font-size: 56px;
+  line-height: 60px;
+  letter-spacing: -1.4px;
+}
+@utility type-display-l-mobile {
+  font-family: var(--font-serif);
+  font-weight: 300;
+  font-size: 34px;
+  line-height: 38px;
+  letter-spacing: -0.68px;
+}
+@utility type-display-m {
+  font-family: var(--font-serif);
+  font-weight: 300;
+  font-size: 36px;
+  line-height: 42px;
+  letter-spacing: -0.54px;
+}
+@utility type-display-m-mobile {
+  font-family: var(--font-serif);
+  font-weight: 300;
+  font-size: 26px;
+  line-height: 32px;
+  letter-spacing: -0.26px;
+}
+@utility type-heading-s {
+  font-family: var(--font-sans);
+  font-weight: 500;
+  font-size: 20px;
+  line-height: 28px;
+  letter-spacing: -0.1px;
+}
+@utility type-heading-s-mobile {
+  font-family: var(--font-sans);
+  font-weight: 500;
+  font-size: 18px;
+  line-height: 26px;
+  letter-spacing: -0.09px;
+}
+@utility type-body-l {
+  font-family: var(--font-sans);
+  font-weight: 400;
+  font-size: 18px;
+  line-height: 28px;
+}
+@utility type-body-l-mobile {
+  font-family: var(--font-sans);
+  font-weight: 400;
+  font-size: 17px;
+  line-height: 26px;
+}
+@utility type-body-m {
+  font-family: var(--font-sans);
+  font-weight: 400;
+  font-size: 16px;
+  line-height: 24px;
+}
+@utility type-body-s {
+  font-family: var(--font-sans);
+  font-weight: 400;
+  font-size: 14px;
+  line-height: 20px;
+}
+@utility type-ui-title {
+  font-family: var(--font-sans);
+  font-weight: 500;
+  font-size: 16px;
+  line-height: 24px;
+}
+@utility type-ui-label {
+  font-family: var(--font-sans);
+  font-weight: 500;
+  font-size: 14px;
+  line-height: 20px;
+}
+@utility type-label-m {
+  font-family: var(--font-mono);
+  font-weight: 400;
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.72px;
+  text-transform: uppercase;
+}
+@utility type-label-button {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: 13px;
+  line-height: 16px;
+  letter-spacing: 0.52px;
+  text-transform: uppercase;
+}
+@utility type-data-m {
+  font-family: var(--font-mono);
+  font-weight: 400;
+  font-size: 14px;
+  line-height: 20px;
+}
+@utility type-data-l {
+  font-family: var(--font-mono);
+  font-weight: 400;
+  font-size: 32px;
+  line-height: 36px;
+  letter-spacing: -0.64px;
+}
+
+/* ---------------------------------------------------------------------------
+ * Layout
+ * ------------------------------------------------------------------------- */
+
+/* Page container: 1296px content at 1440, gutters 20 → 40 → 48 → 72. */
+@utility page-container {
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+/* ---------------------------------------------------------------------------
+ * Focus: double ring (Figma Focus variants 76:*). 2px gap, 1px ink ring,
+ * 2px signal ring. The ink ring is a pseudo-element; the signal ring is the
+ * outline. Elements opt out of the ::after ring with .focus-ring-none.
+ * ------------------------------------------------------------------------- */
+@utility focus-ring {
+  position: relative;
+  outline: none;
+  &::after {
+    content: "";
+    position: absolute;
+    /* Measured from the padding edge, so bordered elements override it. */
+    inset: var(--ring-ink-inset, -3px);
+    border: 1px solid var(--color-ink-primary);
+    border-radius: 5px;
+    pointer-events: none;
+    opacity: 0;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--color-signal-base);
+    outline-offset: var(--ring-offset, 3px);
+  }
+  &:focus-visible::after {
+    opacity: 1;
+  }
+}
+
+/* Same double ring, drawn when a descendant (e.g. a visually hidden native
+   input) has keyboard focus. */
+@utility focus-ring-within {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: var(--ring-ink-inset, -3px);
+    border: 1px solid var(--color-ink-primary);
+    border-radius: 5px;
+    pointer-events: none;
+    opacity: 0;
+  }
+  &:has(:focus-visible) {
+    outline: 2px solid var(--color-signal-base);
+    outline-offset: var(--ring-offset, 3px);
+  }
+  &:has(:focus-visible)::after {
+    opacity: 1;
+  }
+}
+
+/* For elements with a 1px border (secondary button, chips, inputs): Figma
+   places both rings 1px further out (ink 3–4px, signal 4–6px). */
+@utility focus-ring-bordered {
+  --ring-ink-inset: -5px;
+  --ring-offset: 4px;
+}
+
+@layer base {
+  :root {
+    --gutter: 20px;
+    --header-h: 60px;
+    color-scheme: light;
+  }
+  @media (width >= 48rem) {
+    :root {
+      --gutter: 40px;
+    }
+  }
+  @media (width >= 64rem) {
+    :root {
+      --gutter: 48px;
+      --header-h: 72px;
+    }
+  }
+  @media (width >= 80rem) {
+    :root {
+      --gutter: 72px;
+    }
+  }
+
+  html {
+    scroll-padding-top: var(--header-h);
+    -webkit-text-size-adjust: 100%;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+
+  body {
+    background: var(--color-paper-base);
+    color: var(--color-ink-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Native focus fallback for anything without the double ring. */
+  :focus-visible {
+    outline: 2px solid var(--color-signal-base);
+    outline-offset: 3px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* Lock page scroll while a modal dialog (mobile menu) is open. */
+html:has(dialog[open]:modal) {
+  overflow: hidden;
+}
