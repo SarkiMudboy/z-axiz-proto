@@ -1,0 +1,18 @@
+/**
+ * Drizzle database client (server only). A single pooled connection is reused
+ * across requests; Next.js may re-evaluate modules in dev, so the client is
+ * cached on `globalThis` to avoid exhausting connections on hot reload.
+ */
+import "server-only";
+import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
+import { env } from "@/server/config/env";
+import * as schema from "./schema";
+
+const globalForDb = globalThis as unknown as { __sql?: ReturnType<typeof postgres> };
+
+const sql = globalForDb.__sql ?? postgres(env.DATABASE_URL, { max: 10 });
+if (process.env.NODE_ENV !== "production") globalForDb.__sql = sql;
+
+export const db = drizzle(sql, { schema });
+export { schema };

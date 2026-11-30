@@ -1,0 +1,47 @@
+# Local development dependencies (PRD §11.11).
+#   - postgres: the application database
+#   - minio: an S3-compatible object store standing in for Cloudflare R2
+#
+# Start with: docker compose up -d
+# The Inngest Dev Server runs separately: npx inngest-cli@latest dev
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: zaxis
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  minio:
+    image: minio/minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports:
+      - "9000:9000" # S3 API
+      - "9001:9001" # web console
+    volumes:
+      - minio-data:/data
+
+  # Creates the uploads bucket on startup so the app can issue signed URLs.
+  minio-setup:
+    image: minio/mc
+    depends_on:
+      - minio
+    entrypoint: >
+      /bin/sh -c "
+      until (/usr/bin/mc alias set local http://minio:9000 minioadmin minioadmin) do echo 'waiting for minio'; sleep 1; done;
+      /usr/bin/mc mb --ignore-existing local/zaxis-uploads;
+      exit 0;
+      "
+
+volumes:
+  postgres-data:
+  minio-data:

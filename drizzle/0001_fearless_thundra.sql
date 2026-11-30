@@ -1,0 +1,1 @@
+ALTER TABLE "uploads" ADD COLUMN "filename" text DEFAULT 'upload' NOT NULL;
