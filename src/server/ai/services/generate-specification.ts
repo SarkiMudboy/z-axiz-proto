@@ -12,6 +12,7 @@ import type { VisualizationSpec } from "@/modules/visualization/specification/sc
 import { validateSpecification } from "@/modules/visualization/validation/validate";
 import { GenerationError } from "@/server/generation/errors";
 import { runAiStep } from "../client";
+import { normalizeSpec } from "../normalize-spec";
 import { exampleForTemplate, templateContext } from "../registry-context";
 import { capabilityGap } from "../template-capabilities";
 import type { ConceptAnalysis } from "./analyse-input";
@@ -77,22 +78,46 @@ function applyServerFields(raw: unknown, input: GenerateSpecInput): Record<strin
 /** Max model calls: the first attempt plus bounded corrections (VA-06). */
 const MAX_ATTEMPTS = 3;
 
+/**
+ * Correction prompt that gives the model its own previous (normalized)
+ * specification plus the precise problems, and asks for a minimal edit
+ * (robustness layer 2). Editing its own output fixes far more reliably than
+ * regenerating from scratch.
+ */
+function validationCorrection(previous: string, issues: readonly string[]): string {
+  return `\n\nYour previous specification was invalid. This is exactly what you returned:
+${previous}
+
+Fix ONLY these problems and return the COMPLETE corrected JSON. Keep every other field exactly as above:
+${issues.join("\n")}`;
+}
+
 export async function generateSpecification(input: GenerateSpecInput): Promise<VisualizationSpec> {
   let correction = "";
   // A spec that validated but didn't fully honour the instruction — returned as
   // a fallback if corrections can't get there, so a valid visualization still
   // ships rather than failing outright.
   let lastValid: VisualizationSpec | undefined;
+  // Diagnostics kept for a final, unrecoverable failure (robustness layer 3).
+  let lastIssues: { path: string; message: string }[] = [];
+  let lastRaw = "";
+  let lastProvider = "";
+  let lastModel = "";
 
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     const result = await runAiStep("generate", { system: SYSTEM, prompt: basePrompt(input) + correction });
-    const spec = applyServerFields(result.json, input);
+    lastProvider = result.provider;
+    lastModel = result.model;
+
+    // Layer 1 — deterministic repair of safe, mechanical mistakes before validation.
+    const spec = normalizeSpec(applyServerFields(result.json, input), input.template, input.renderer);
+    lastRaw = JSON.stringify(spec);
 
     const validation = validateSpecification(spec);
     if (!validation.ok) {
-      const issues = validation.issues.map((i) => `- ${i.path}: ${i.message}`).join("\n");
+      lastIssues = validation.issues.map((i) => ({ path: i.path, message: i.message }));
       console.error(`Specification generation attempt ${attempt + 1} failed validation`, validation.issues);
-      correction = `\n\nYour previous specification failed validation. Fix exactly these problems and return corrected JSON only:\n${issues}`;
+      correction = validationCorrection(lastRaw, lastIssues.map((i) => `- ${i.path}: ${i.message}`));
       continue;
     }
 
@@ -102,9 +127,18 @@ export async function generateSpecification(input: GenerateSpecInput): Promise<V
 
     lastValid = validation.spec;
     console.warn(`Specification generation attempt ${attempt + 1} omitted a requested capability; retrying`);
-    correction = `\n\nYour previous specification is valid but does not fulfil the user's instruction. ${gap.hint} Return the corrected JSON only.`;
+    correction = `\n\nYour previous specification is valid but does not fulfil the user's instruction. ${gap.hint} Return the complete corrected JSON only.`;
   }
 
   if (lastValid) return lastValid; // valid, just short of the requested extra
-  throw new GenerationError("error", "The generated visualization failed validation.");
+
+  // Layer 3 — preserve the raw output and the exact errors for investigation.
+  throw new GenerationError("error", "The generated visualization failed validation.", {
+    step: "generate",
+    attempts: MAX_ATTEMPTS,
+    provider: lastProvider,
+    model: lastModel,
+    issues: lastIssues,
+    raw_output: lastRaw.slice(0, 8000),
+  });
 }

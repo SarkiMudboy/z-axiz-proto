@@ -60,9 +60,16 @@ export async function markFailed(
   id: string,
   category: "unsupported" | "error",
   detail: string,
+  diagnostics?: Record<string, unknown>,
 ): Promise<void> {
   await db
     .update(generations)
-    .set({ status: "failed", failureCategory: category, failureDetail: detail, updatedAt: new Date() })
+    .set({
+      status: "failed",
+      failureCategory: category,
+      failureDetail: detail,
+      failureDiagnostics: diagnostics ?? null,
+      updatedAt: new Date(),
+    })
     .where(eq(generations.id, id));
 }

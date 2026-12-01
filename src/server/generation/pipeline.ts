@@ -105,5 +105,6 @@ export async function persist(generationId: string, spec: unknown): Promise<stri
 export async function fail(generationId: string, error: unknown): Promise<void> {
   const category = error instanceof GenerationError ? error.category : "error";
   const detail = error instanceof Error ? error.message : "Unknown error.";
-  await markFailed(generationId, category, detail);
+  const diagnostics = error instanceof GenerationError ? error.diagnostics : undefined;
+  await markFailed(generationId, category, detail, diagnostics);
 }

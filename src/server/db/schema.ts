@@ -50,6 +50,8 @@ export const generations = pgTable(
     // Diagnostics for failures (JOB-06, PRD §12.6).
     failureCategory: text("failure_category", { enum: ["unsupported", "error"] }),
     failureDetail: text("failure_detail"),
+    /** Raw AI output + validation errors for a failed generation (PRD §11.8). */
+    failureDiagnostics: jsonb("failure_diagnostics").$type<Record<string, unknown>>(),
     clientHash: text("client_hash").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
