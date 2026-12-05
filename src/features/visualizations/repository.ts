@@ -7,6 +7,7 @@
  * unvalidated reaches a renderer (PRD §11.8, RE-11).
  */
 import { electricFieldExample } from "@/modules/templates/electric-field/example";
+import { electricFieldLimitsExample } from "@/modules/templates/electric-field/example-limits";
 import { simplePendulumExample } from "@/modules/templates/simple-pendulum/example";
 import { twoStrokeEngineExample } from "@/modules/templates/two-stroke-engine/example";
 import type { ValidationIssue } from "@/modules/templates/types";
@@ -18,7 +19,11 @@ const EXAMPLES: Record<string, unknown> = {
   [twoStrokeEngineExample.id]: twoStrokeEngineExample,
   [electricFieldExample.id]: electricFieldExample,
   [simplePendulumExample.id]: simplePendulumExample,
+  [electricFieldLimitsExample.id]: electricFieldLimitsExample,
 };
+
+// Examples are static: validate each once per process, not on every request.
+const exampleCache = new Map<string, LoadedVisualization>();
 
 export type LoadedVisualization =
   | { status: "ok"; spec: VisualizationSpec; templateVersion: string }
@@ -31,8 +36,17 @@ export function listVisualizationIds(): string[] {
 }
 
 export async function getVisualization(id: string): Promise<LoadedVisualization | null> {
-  const raw = EXAMPLES[id] ?? (await getVisualizationRow(id))?.spec;
+  const cached = exampleCache.get(id);
+  if (cached) return cached;
+  const example = EXAMPLES[id];
+  const raw = example ?? (await getVisualizationRow(id))?.spec;
   if (!raw) return null;
+  const loaded = load(id, raw);
+  if (example) exampleCache.set(id, loaded);
+  return loaded;
+}
+
+function load(id: string, raw: unknown): LoadedVisualization {
   const result = validateSpecification(raw);
   if (result.ok) return { status: "ok", spec: result.spec, templateVersion: result.template.version };
   if (result.issues.some((i) => i.code === "version")) return { status: "unsupported_version" };

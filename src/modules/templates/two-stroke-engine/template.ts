@@ -2,6 +2,11 @@ import { z } from "zod";
 import type { TemplateDefinition, ValidationIssue } from "../types";
 
 /**
+ * Two-stroke engine template, version 1.0. Deprecated: superseded by 1.1
+ * (`template.v1_1.ts`), where motion and gas flow come from modules. Kept
+ * unchanged so stored specifications that pin 1.0 still validate and render
+ * (PRD §21.6).
+ *
  * Piston-ported, crankcase-scavenged two-stroke engine with a reed-valve
  * intake. Dimensions are in relative units (bore = 1 is typical).
  *
@@ -16,6 +21,11 @@ export const twoStrokeEngineTemplate: TemplateDefinition = {
   subject: "Mechanics",
   concepts: ["two-stroke-engine"],
   renderers: ["3d"],
+  capabilities: {
+    core: ["structure.parts", "process.stages", "motion.piston_crank", "flow.gas"],
+  },
+  fidelity: "illustrative",
+  deprecated: true,
   components: {
     cylinder: {
       name: "Cylinder",

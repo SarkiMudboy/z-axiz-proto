@@ -1,8 +1,11 @@
 import type { VisualizationSpecInput } from "@/modules/visualization/specification/schema";
 
 /**
- * Hand-authored specification for the two-stroke engine (PRD §9.1).
- * Content follows the viewer design (Figma 43:20944).
+ * Hand-authored specification for the two-stroke engine (PRD §9.1), composed
+ * from template two-stroke-engine@1.1 and two modules: piston-crank-motion
+ * (crank, rod and piston motion) and gas-flow (gas regions timed to the crank
+ * angle and the port openings). Content follows the viewer design (Figma
+ * 43:20944).
  *
  * The cycle starts at bottom dead centre (crank 180°) so the stages run
  * Upstroke → Power → Exhaust → Transfer. Stage boundaries are crank angles:
@@ -11,11 +14,11 @@ import type { VisualizationSpecInput } from "@/modules/visualization/specificati
  * As fractions of the cycle: f = (angle − 180°) / 360°.
  */
 export const twoStrokeEngineExample: VisualizationSpecInput = {
-  schema_version: "1.0",
+  schema_version: "1.1",
   id: "example-two-stroke-engine",
   title: "Two-stroke engine",
   concept_id: "two-stroke-engine",
-  template: { id: "two-stroke-engine", version: "1.0" },
+  template: { id: "two-stroke-engine", version: "1.1" },
   renderer: "3d",
   metadata: {
     subject: "Mechanics",
@@ -139,51 +142,6 @@ export const twoStrokeEngineExample: VisualizationSpecInput = {
         { label: "Open when", value: "Crankcase pressure is low" },
       ],
     },
-    {
-      id: "gas-compression",
-      type: "gas",
-      name: "Fresh mixture",
-      description: "Fuel–air mixture being compressed above the piston.",
-      properties: { phase: "compression" },
-      selectable: false,
-      initially_visible: false,
-    },
-    {
-      id: "gas-intake",
-      type: "gas",
-      name: "Incoming charge",
-      description: "Fresh mixture drawn into the crankcase through the reed valve.",
-      properties: { phase: "intake" },
-      selectable: false,
-      initially_visible: false,
-    },
-    {
-      id: "gas-combustion",
-      type: "gas",
-      name: "Burning mixture",
-      description: "Expanding combustion gas pushing the piston down.",
-      properties: { phase: "combustion" },
-      selectable: false,
-      initially_visible: false,
-    },
-    {
-      id: "gas-exhaust",
-      type: "gas",
-      name: "Exhaust gas",
-      description: "Burnt gas leaving through the exhaust port.",
-      properties: { phase: "exhaust" },
-      selectable: false,
-      initially_visible: false,
-    },
-    {
-      id: "gas-transfer",
-      type: "gas",
-      name: "Transferred charge",
-      description: "Fresh mixture flowing up from the crankcase into the cylinder.",
-      properties: { phase: "transfer" },
-      selectable: false,
-      initially_visible: false,
-    },
   ],
   relationships: [
     { id: "piston-in-cylinder", type: "slides_in", from: "piston", to: "cylinder" },
@@ -192,27 +150,22 @@ export const twoStrokeEngineExample: VisualizationSpecInput = {
     { id: "crank-drives-rod", type: "drives", from: "crankshaft", to: "connecting-rod" },
     { id: "plug-on-cylinder", type: "attached_to", from: "spark-plug", to: "cylinder" },
   ],
-  behaviors: [
+  modules: [
     {
-      id: "crank-rotation",
-      type: "rotation",
-      targets: ["crankshaft"],
-      params: { axis: "z", revolutions_per_cycle: 1, direction: "cw", start_angle_deg: 180 },
+      id: "motion",
+      module: { id: "piston-crank-motion", version: "1.0" },
+      config: { crank_radius: 0.42, rod_length: 1.55, start_angle_deg: 180, revolutions_per_cycle: 1, direction: "cw" },
+      bindings: { crank: "crankshaft", rod: "connecting-rod", piston: "piston", cylinder: "cylinder" },
     },
     {
-      id: "piston-motion",
-      type: "slider_crank",
-      targets: ["piston", "connecting-rod"],
-      params: { driver: "crank-rotation", crank_radius: 0.42, rod_length: 1.55 },
+      id: "gas",
+      module: { id: "gas-flow", version: "1.0" },
+      config: { phases: ["intake", "compression", "combustion", "exhaust", "transfer"] },
+      bindings: { chamber: "cylinder", crankcase: "crankcase", exhaust_port: "exhaust-port", transfer_port: "transfer-port" },
     },
-    { id: "show-compression", type: "visibility", targets: ["gas-compression"], params: { stages: ["upstroke"] } },
-    { id: "show-intake", type: "visibility", targets: ["gas-intake"], params: { stages: ["upstroke"] } },
-    { id: "show-combustion", type: "visibility", targets: ["gas-combustion"], params: { stages: ["power"] } },
-    { id: "show-exhaust", type: "visibility", targets: ["gas-exhaust"], params: { stages: ["exhaust"] } },
-    { id: "show-transfer", type: "visibility", targets: ["gas-transfer"], params: { stages: ["transfer"] } },
   ],
   animations: [
-    { id: "cycle", behavior_ids: ["crank-rotation", "piston-motion"], duration: { kind: "fixed", seconds: 4 } },
+    { id: "cycle", behavior_ids: ["motion"], duration: { kind: "fixed", seconds: 4 } },
   ],
   interactions: {
     labels: { toggle: true, default_visible: true },
@@ -256,7 +209,7 @@ export const twoStrokeEngineExample: VisualizationSpecInput = {
       title: "Exhaust port opens",
       explanation:
         "Near the bottom of its travel the piston uncovers the exhaust port first, and the burnt gas rushes out while it is still under pressure.",
-      playback: { mode: "segment", start: 0.7778, end: 0.8333 },
+      playback: { mode: "segment", start: 0.7778, end: 0.8334 },
       focus: ["exhaust-port"],
     },
     {
@@ -265,7 +218,7 @@ export const twoStrokeEngineExample: VisualizationSpecInput = {
       title: "Transfer and scavenging",
       explanation:
         "Next the transfer port opens. Fresh mixture, squeezed in the crankcase as the piston came down, flows up into the cylinder and pushes out the last of the exhaust.",
-      playback: { mode: "segment", start: 0.8333, end: 1 },
+      playback: { mode: "segment", start: 0.8334, end: 1 },
       focus: ["transfer-port", "crankcase"],
     },
   ],
@@ -278,11 +231,21 @@ export const twoStrokeEngineExample: VisualizationSpecInput = {
       required: false,
     },
   ],
+  request_coverage: [
+    {
+      request: "how this engine works",
+      essential: true,
+      status: "provided",
+      capabilities: ["structure.parts", "process.stages", "motion.piston_crank", "flow.gas"],
+      provided_by: ["two-stroke-engine", "motion", "gas"],
+    },
+  ],
   assumptions: [
     "Port timing is typical rather than from a specific engine: the exhaust port opens 100° and the transfer port 120° after top dead centre.",
     "Gas flow is shown as coloured regions, not simulated.",
     "Ignition is shown at top dead centre; real engines fire a little before it.",
     "Proportions are simplified for clarity.",
+    "The crank turns at a steady speed; real engines speed up and slow down slightly within each turn.",
   ],
   limitations: ["Illustrative model. Simplified gas flow and timing. Not a full physical simulation."],
 };

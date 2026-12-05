@@ -48,10 +48,16 @@ export const generations = pgTable(
     uploadId: text("upload_id"),
     visualizationId: text("visualization_id"),
     // Diagnostics for failures (JOB-06, PRD §12.6).
-    failureCategory: text("failure_category", { enum: ["unsupported", "error"] }),
+    failureCategory: text("failure_category", { enum: ["unsupported", "unsupported_capability", "error"] }),
     failureDetail: text("failure_detail"),
     /** Raw AI output + validation errors for a failed generation (PRD §11.8). */
     failureDiagnostics: jsonb("failure_diagnostics").$type<Record<string, unknown>>(),
+    /**
+     * The capability plan: requested features, their mapping to capabilities,
+     * the selected modules and the coverage (PRD §11.9, §12.6). For debugging
+     * and for seeing which missing capabilities students ask for most.
+     */
+    plan: jsonb("plan").$type<Record<string, unknown>>(),
     clientHash: text("client_hash").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

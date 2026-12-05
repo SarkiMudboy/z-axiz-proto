@@ -38,6 +38,15 @@ Students should be able to manipulate it: rotate and zoom 3D models,
 play and pause animations, select components, reveal labels and move
 through explanatory stages.
 
+Visualizations are assembled from trusted, reusable parts. A
+**template** provides the structure of a concept, such as a two-stroke
+engine. Reusable **modules** add learning features to it, such as gas
+flow or combustion. The AI works out which features the student asked
+for and chooses the template and the compatible modules that provide
+them. When nothing registered can provide a requested feature, the
+system says so rather than faking it. This lets one template support
+many variations of a request without a new template for each.
+
 ### 1.2 Product proposition
 
 > Upload a STEM illustration or enter a concept, then explore it as an
@@ -48,14 +57,43 @@ through explanatory stages.
 1.  Understand the input before rendering.
 2.  AI generates a structured specification, not executable JavaScript
     or Three.js code.
-3.  Reuse trusted templates and predefined behaviours wherever possible.
+3.  Reuse trusted templates, and compose them with registered modules,
+    rather than building a new template for every variation.
 4.  Use supported primitives as a fallback for suitable simple concepts.
 5.  Make outputs interactive, not merely animated.
-6.  Prioritize scientific clarity and disclose simplifications.
+6.  Prioritize scientific clarity and disclose simplifications. Never
+    present an illustrative or simplified animation as a physics-based
+    simulation (§21.8).
 7.  Keep the visualization specification independent of any one
     renderer.
 8.  Build a small number of polished examples rather than broad,
     unreliable subject coverage.
+9.  Never invent capabilities. If no template or registered module can
+    provide a requested feature, say so clearly. Never drop it silently.
+
+### 1.4 Core concepts
+
+These terms are used throughout this document. §21 defines them in
+full.
+
+-   **Template:** a trusted definition of the overall structure and
+    domain of a visualization, such as a two-stroke engine, an electric
+    field or a pendulum. It declares its scene objects, its built-in
+    (core and optional) capabilities, and the interfaces that modules can
+    attach to.
+-   **Module:** a reusable, independently versioned, trusted capability
+    that can be attached to any template exposing a compatible
+    interface. Examples: piston and crankshaft motion, gas flow,
+    combustion, temperature visualization. A module is not tied to one
+    template.
+-   **Capability:** a named learning feature from a fixed, registered
+    vocabulary, for example `flow.gas`. Templates and modules declare the
+    capabilities they provide. The AI maps the student's requests to
+    capabilities.
+-   **Visualization Instance:** the final configured visualization. It
+    combines one template version with selected module versions, their
+    configurations and their bindings to scene objects. It is described
+    by a validated Visualization Specification (§10).
 
 ------------------------------------------------------------------------
 
@@ -110,6 +148,8 @@ visualization in a web browser.
 -   Generate a structured, renderer-independent Visualization
     Specification.
 -   Reuse predefined templates, components and animation behaviours.
+-   Compose templates with reusable modules to support requested learning
+    features without a new template for each variation.
 -   Render visualizations through reusable 2D and 3D engines.
 -   Provide useful controls and contextual explanations.
 -   Establish an architecture that can later support a mobile
@@ -133,6 +173,13 @@ The prototype is successful when:
     to the same reusable template.
 7.  Unsupported or ambiguous requests fail gracefully rather than
     producing misleading visualizations.
+8.  Requested learning features are mapped to registered capabilities.
+    Features that no template or module provides are reported as
+    unsupported or partial, never silently dropped or faked.
+9.  At least one module is configured and bound to a template through a
+    declared interface. Its reuse is verified against a second
+    compatible template, or a test-only template that implements the
+    same interface (§21.9).
 
 ### 3.4 Initial evaluation targets
 
@@ -155,7 +202,19 @@ These are proposed prototype targets, not established benchmarks.
 
   Reuse test                     5 different illustrations of one concept
                                           mapped to one suitable template
+
+  Capability mapping for                                             80%+
+  supported feature requests     
+
+  Unsupported-feature honesty        100% of boundary test requests
+                                   reported as unsupported or partial;
+                                              none silently dropped
   -----------------------------------------------------------------------
+
+The boundary test set is a fixed list of requests that no registered
+template or module can provide, for example "show the equipotential
+lines" on the electric-field template. It is maintained alongside the
+supported test cases.
 
 Scientific correctness must also be reviewed for each initial template.
 
@@ -174,6 +233,13 @@ Scientific correctness must also be reviewed for each initial template.
 -   Concept identification and component extraction.
 -   Visualization planning.
 -   Template selection and configuration.
+-   Template and module registries, template capability declarations,
+    module manifests and configuration schemas (§21).
+-   A small set of reusable, trusted modules (§9.4).
+-   Capability planning and module selection by AI, with deterministic
+    module composition, dependency resolution and object bindings.
+-   Independent template and module versioning.
+-   Clear reporting of requested features that cannot be provided.
 -   Primitive-based fallback for suitable simple concepts.
 -   Structured Visualization Specification generation.
 -   JSON Schema and domain validation.
@@ -197,7 +263,14 @@ Scientific correctness must also be reviewed for each initial template.
 -   Classroom administration, assignments or institutional dashboards.
 -   Creator marketplace or public template editor.
 -   Arbitrary execution of AI-generated JavaScript or other code.
--   General-purpose, high-fidelity physics simulation.
+-   AI-generated Three.js or SVG code.
+-   AI-generated executable module implementations.
+-   AI autonomously modifying existing templates.
+-   Automatic publication of AI-created modules, and autonomous
+    capability development (see §22 for the future direction).
+-   Community-created modules and a module marketplace.
+-   General-purpose, high-fidelity physics simulation, including
+    physics-based modules such as CFD or combustion modelling (§21.8).
 -   Guaranteed support for every STEM subject or uploaded diagram.
 -   Automated production-quality 3D asset generation for arbitrary
     objects.
@@ -247,8 +320,13 @@ Users can add a short instruction, for example:
 -   "Show the relationship between the two pulleys."
 -   "Explain the direction of the magnetic field."
 -   "Create a 2D version of this diagram."
+-   "Show the gas flow through the ports."
 
 This field is optional.
+
+Instructions often ask for specific learning features. The system maps
+each one to a registered capability, or reports it as unsupported
+(§21.7). It never quietly ignores an instruction.
 
 ### 5.4 Renderer preference
 
@@ -302,7 +380,8 @@ Suggested stages:
 
 1.  Upload received.
 2.  Understanding the input.
-3.  Planning the visualization.
+3.  Planning the visualization: choosing a template and the modules for
+    the requested features.
 4.  Generating the specification.
 5.  Validating the result.
 6.  Preparing the visualization.
@@ -329,7 +408,12 @@ Required sections:
 7.  **Learning panel:** Stage title, short explanation, previous/next
     controls and current-stage indicator.
 8.  **Limitations notice:** Disclose assumptions and indicate when the
-    output is illustrative rather than a full physical simulation.
+    output is illustrative rather than a full physical simulation. Show
+    the fidelity level (§21.8), including module-specific assumptions.
+9.  **Request coverage notice:** List any requested features that are
+    not shown or only partly shown, with a short reason. For example:
+    "Not shown: equipotential lines. This visualization doesn't support
+    them yet."
 
 ### 6.4 Optional recent-results view
 
@@ -441,7 +525,9 @@ important but may be simplified; **P2** = optional enhancement.
                           predefined template.    
 
   VG-04                   Configure a matching    P0
-                          template when           
+                          template, and the       
+                          compatible modules      
+                          selected for it, when   
                           available.              
 
   VG-05                   Use supported           P1
@@ -476,9 +562,50 @@ important but may be simplified; **P2** = optional enhancement.
   VG-12                   Gracefully reject       P0
                           unsupported or unsafe   
                           specifications.         
+
+  VG-13                   Extract the learning    P0
+                          features requested in   
+                          the input and           
+                          instructions.           
+
+  VG-14                   Map each requested      P0
+                          feature to a capability 
+                          from the registered     
+                          vocabulary, or mark it  
+                          unsupported.            
+
+  VG-15                   Compare the required    P0
+                          capabilities with the   
+                          template's built-in     
+                          capabilities, and       
+                          select compatible       
+                          modules for the rest.   
+
+  VG-16                   Propose module          P0
+                          configuration and       
+                          bindings to scene       
+                          objects.                
+
+  VG-17                   Record request coverage P0
+                          (provided, partial or   
+                          unsupported) for every  
+                          requested feature.      
+
+  VG-18                   Never invent            P0
+                          capabilities, modules   
+                          or bindings, and never  
+                          silently drop a         
+                          requested feature.      
   -----------------------------------------------------------------------
 
-### 7.4 Template and component system
+§21.7 describes the capability-aware generation pipeline behind VG-13 to
+VG-18.
+
+### 7.4 Template, module and component system
+
+A template does not have to implement every capability itself. It
+provides the structure of a concept and its core capabilities. Further
+capabilities can come from compatible modules (§21).
 
   -----------------------------------------------------------------------
   ID                      Requirement             Priority
@@ -494,8 +621,8 @@ important but may be simplified; **P2** = optional enhancement.
                           renderers.              
 
   TP-04                   Each template declares  P0
-                          supported components,   
-                          behaviours and          
+                          its scene components,   
+                          built-in behaviours and 
                           configuration.          
 
   TP-05                   Template configuration  P0
@@ -512,6 +639,64 @@ important but may be simplified; **P2** = optional enhancement.
                           same supported concept  
                           can configure the same  
                           template.               
+
+  TP-09                   Each template declares  P0
+                          its core and optional   
+                          capabilities.           
+
+  TP-10                   Each template declares  P0
+                          the interfaces (object  
+                          roles and signals) that 
+                          modules can bind to.    
+  -----------------------------------------------------------------------
+
+  -----------------------------------------------------------------------
+  ID                      Requirement             Priority
+  ----------------------- ----------------------- -----------------------
+  MO-01                   Provide a registry of   P0
+                          registered, trusted     
+                          modules.                
+
+  MO-02                   Each module has a       P0
+                          manifest validated with 
+                          Zod (§21.3).            
+
+  MO-03                   Modules are versioned   P0
+                          independently of        
+                          templates. Published    
+                          versions are immutable. 
+
+  MO-04                   Each module declares    P0
+                          the capabilities it     
+                          provides, the           
+                          interfaces it needs,    
+                          its dependencies and    
+                          its renderers.          
+
+  MO-05                   Module configuration is P0
+                          validated against the   
+                          module's own schema.    
+
+  MO-06                   A module can attach to  P0
+                          any template that       
+                          exposes a compatible    
+                          interface, with no      
+                          template-specific code  
+                          in the module.          
+
+  MO-07                   Each module declares    P0
+                          its fidelity level.     
+
+  MO-08                   Each module has a       P0
+                          trusted implementation  
+                          for every renderer it   
+                          declares.               
+
+  MO-09                   Module dependencies are P0
+                          resolved                
+                          deterministically by    
+                          application code, not   
+                          by AI.                  
   -----------------------------------------------------------------------
 
 ### 7.5 Validation
@@ -546,6 +731,37 @@ important but may be simplified; **P2** = optional enhancement.
   VA-07                   Return a useful error if  P0
                           validation cannot         
                           succeed.                  
+
+  VA-08                   Validate that every       P0
+                          referenced template and   
+                          module version exists in  
+                          its registry.             
+
+  VA-09                   Validate module           P0
+                          compatibility with the    
+                          template's interfaces and 
+                          the selected renderer.    
+
+  VA-10                   Validate that all module  P0
+                          dependencies are present, 
+                          with no cycles or         
+                          conflicts.                
+
+  VA-11                   Validate bindings: every  P0
+                          required role is bound to 
+                          an existing object of an  
+                          allowed type.             
+
+  VA-12                   Validate each module's    P0
+                          configuration against its 
+                          schema.                   
+
+  VA-13                   Validate request          P0
+                          coverage: every           
+                          "provided" entry names a  
+                          capability that the       
+                          template or an included   
+                          module actually provides. 
   -------------------------------------------------------------------------
 
 ### 7.6 Rendering and interaction
@@ -597,6 +813,22 @@ important but may be simplified; **P2** = optional enhancement.
   RE-12                   Execute only            P0
                           predefined, trusted     
                           behaviours.             
+
+  RE-13                   Render module output    P0
+                          only through the        
+                          registered, trusted     
+                          implementation for the  
+                          active renderer.        
+
+  RE-14                   Show a request coverage P0
+                          notice for unsupported  
+                          or partly supported     
+                          features.               
+
+  RE-15                   Show the fidelity level P1
+                          of the visualization    
+                          and module-specific     
+                          assumptions.            
   -----------------------------------------------------------------------
 
 ### 7.7 Generation jobs and status
@@ -648,12 +880,17 @@ important but may be simplified; **P2** = optional enhancement.
 6.  Student clicks Generate.
 7.  Website displays generation status.
 8.  Backend stores the image and creates an asynchronous job.
-9.  AI identifies the concept, components and relationships.
-10. Planner selects and configures a suitable template.
-11. Backend validates the generated specification.
-12. Frontend receives the completed result.
-13. Three.js renders the interactive model.
-14. Student rotates and zooms the model, plays the animation and selects
+9.  AI identifies the concept, components, relationships and requested
+    learning features.
+10. Planner selects a suitable template and works out the capabilities
+    the request needs.
+11. Planner adds compatible modules for capabilities the template does
+    not provide, then configures and binds them.
+12. Backend validates the generated specification, including module
+    compatibility, dependencies and bindings.
+13. Frontend receives the completed result.
+14. Three.js renders the interactive model.
+15. Student rotates and zooms the model, plays the animation and selects
     components to read explanations.
 
 **Acceptance criteria:** A supported image is accepted; job progress is
@@ -716,31 +953,48 @@ objects can be selected; animation controls work for supported scenes.
 specifications never reach the renderer; the job records an appropriate
 status and diagnostic information.
 
+### Journey 6: Request a feature beyond the template
+
+1.  Student uploads an engine diagram and writes "Show how the gas flows
+    and where it gets hottest."
+2.  AI identifies the two-stroke engine and two requested features: gas
+    flow and temperature.
+3.  Planner finds that the template provides neither feature itself. It
+    adds the registered gas-flow module, which binds to the template's
+    gas-volume interface.
+4.  If no temperature module is registered or compatible, the planner
+    records temperature as unsupported, with a reason.
+5.  Backend validates the composed specification and the coverage
+    record.
+6.  Viewer shows the engine with gas flow and a notice: "Not shown:
+    temperature. This visualization doesn't support it yet."
+
+**Acceptance criteria:** Supported features are provided by the template
+or a compatible module; no unsupported feature is faked or silently
+dropped; the coverage notice matches the stored coverage record. If the
+only thing the student asked for cannot be provided, the result is the
+unsupported state from Journey 5, not a visualization that ignores the
+request (§21.7).
+
 ------------------------------------------------------------------------
 
 ## 9. Initial supported concepts and demo scenarios
 
 Prioritize a small number of polished examples.
 
-  -----------------------------------------------------------------------
-  Concept                 Preferred output        Demonstrates
-  ----------------------- ----------------------- -----------------------
-  Two-stroke engine       3D                      Complex mechanical
-                                                  template, component
-                                                  relationships and
-                                                  synchronized animation
-
-  Electric field around   2D initially; 3D as an  Field visualization and
-  charges                 extension               configurable scientific
-                                                  objects
-
-  Simple pendulum         2D                      Motion, adjustable
-                                                  parameters and
-                                                  animation controls
-  -----------------------------------------------------------------------
+| Concept | Preferred output | Initial modules | Demonstrates |
+|---|---|---|---|
+| Two-stroke engine | 3D | Piston and crankshaft motion, gas flow; combustion if capacity permits (§9.4) | Complex mechanical template, component relationships, synchronized animation and module composition |
+| Electric field around charges | 2D initially; 3D as an extension | None. Built-in capabilities only | Field visualization and configurable scientific objects |
+| Simple pendulum | 2D | None. Built-in capabilities only | Motion, adjustable parameters and animation controls |
 
 A basic electric circuit or pulley system may be a fourth example if
 capacity permits.
+
+Templates are not expanded until the end-to-end workflow is proven. A
+four-stroke engine template is the natural next template, because it
+would reuse the engine modules from §9.4. It is not part of the initial
+prototype.
 
 ### 9.1 Two-stroke engine
 
@@ -756,6 +1010,12 @@ model:
 -   Play, pause and reset.
 -   3D orbit, zoom and pan.
 -   Component selection and explanation.
+
+The template provides the engine's structure: scene objects, labels,
+learning stages, camera and port geometry. It exposes the engine
+interfaces in §9.4. Piston and crankshaft motion and gas flow come from
+modules bound to those interfaces, so a later engine template can reuse
+them. Combustion is added through a module when it is implemented.
 
 Kinematic relationships and operating-cycle explanations must be
 reviewed. A visually convincing but mechanically incorrect animation is
@@ -792,12 +1052,54 @@ The initial pendulum visualization should include:
 State whether the model is an idealized simple pendulum and identify its
 assumptions.
 
+### 9.4 Initial engine modules
+
+These are candidate reusable modules for the engine demonstrations.
+They are not all required immediately. Build the smallest set that
+delivers a polished two-stroke demo: the P0 modules first, then
+combustion. Define the others only when a template needs them.
+
+Every module is a trusted application implementation. The AI selects,
+configures and binds registered modules. It never generates module code.
+
+| Module | Capability | Fidelity (§21.8) | Binds to (template interface) | Priority |
+|---|---|---|---|---|
+| Piston and crankshaft motion | `motion.piston_crank` | Educational: exact slider-crank kinematics | `engine.crank_train`: crank, rod, piston, cylinder. Provides the `crank_angle` signal. | P0 |
+| Gas flow | `flow.gas` | Illustrative: coloured regions and direction arrows, timed to crank angle and port state | `engine.gas_volumes` and `engine.ports`. Needs `crank_angle`. | P0 |
+| Combustion | `process.combustion` | Illustrative: spark and expanding flame front | `engine.combustion_chamber`. Needs `crank_angle`. | P1 |
+| Valve operation | `mechanism.valve_timing` | Educational: open/closed timing driven by crank angle | `engine.ports` (two-stroke ports and reed valve); later `engine.valves` (four-stroke poppet valves) | P1 |
+| Fuel flow and injection | `flow.fuel` | Illustrative | `engine.fuel_system` (injector or carburettor). The initial two-stroke template does not expose it. | P2, deferred |
+| Temperature visualization | `thermal.temperature` | Illustrative: colour by cycle stage, not computed | `engine.gas_volumes`. Needs `crank_angle`. | P2, deferred |
+
+Notes:
+
+-   The engine interfaces (`engine.crank_train`, `engine.gas_volumes`,
+    `engine.ports`, `engine.combustion_chamber`) are defined once and
+    versioned (§21.4). Any engine template that implements them can use
+    these modules.
+-   Until a second engine template exists, reuse is verified with a
+    minimal test-only template that implements the same interfaces
+    (§21.9).
+-   A temperature module must be labelled illustrative. It must not show
+    numeric temperatures, which would suggest a computed result.
+-   The electric-field and pendulum templates use built-in capabilities
+    only. Moving their behaviours into modules is not required until a
+    second template needs them.
+
 ------------------------------------------------------------------------
 
 ## 10. Visualization Specification requirements
 
 The Visualization Specification is the contract between the AI pipeline
 and the rendering engine. It must be versioned and renderer-independent.
+It describes one Visualization Instance: a template version, the
+selected module versions, their configuration and their bindings
+(§1.4).
+
+The schema is defined in Zod, which is the source of truth. TypeScript
+types are inferred from it, and the JSON Schema is generated from it
+(§20.2). The specification never contains executable JavaScript,
+generated renderer code, or a path from which code could be loaded.
 
 ### 10.1 Required top-level sections
 
@@ -807,17 +1109,21 @@ The initial schema should support:
 -   `id`
 -   `title`
 -   `concept_id`
+-   `template`: the exact template ID and version
 -   `renderer`
--   `metadata`
+-   `metadata`, including the fidelity level (§21.8)
 -   `scene`
 -   `objects`
 -   `relationships`
+-   `modules`: the selected module IDs and exact versions, their
+    configuration and their bindings (§10.6)
 -   `behaviors`
 -   `animations`
 -   `interactions`
 -   `labels`
 -   `learning_stages`
 -   `assets`
+-   `request_coverage`: how each requested feature was handled (§10.7)
 -   `assumptions`
 -   `limitations`
 
@@ -839,7 +1145,10 @@ Each object should have:
 ### 10.3 Behaviour definitions
 
 Behaviours must refer to a predefined registry of trusted
-implementations. Initial types may include:
+implementations. A behaviour is a low-level motion or display
+primitive. A template may use behaviours directly for its built-in
+capabilities, and a module may package behaviours as part of a
+capability. Initial types may include:
 
 -   Rotation.
 -   Translation.
@@ -864,6 +1173,79 @@ Animations should support:
 The frontend must reject unsupported schema versions or feature types
 gracefully. The specification should support future renderer
 implementations without redesigning the generation pipeline.
+
+A specification pins exact template and module versions. It is always
+rendered with those versions, never silently upgraded. If a pinned
+version is no longer available, the viewer shows the unsupported-version
+state (§21.6).
+
+### 10.6 Modules and bindings
+
+Each entry in `modules` is one module instance:
+
+-   `id`: unique within the specification, sharing the namespace of
+    object IDs.
+-   `module`: the module ID and exact version.
+-   `config`: validated against that module version's configuration
+    schema.
+-   `bindings`: maps each role the module requires to scene-object IDs.
+    A role may take one object or a list, as the interface defines.
+
+Illustrative example:
+
+``` json
+{
+  "template": { "id": "two-stroke-engine", "version": "1.1" },
+  "modules": [
+    {
+      "id": "motion",
+      "module": { "id": "piston-crank-motion", "version": "1.0" },
+      "config": { "crank_radius": 0.42, "rod_length": 1.55, "start_angle_deg": 180 },
+      "bindings": {
+        "crank": "crankshaft",
+        "rod": "connecting-rod",
+        "piston": "piston",
+        "cylinder": "cylinder"
+      }
+    },
+    {
+      "id": "gas",
+      "module": { "id": "gas-flow", "version": "1.0" },
+      "config": { "phases": ["intake", "compression", "exhaust", "transfer"], "arrows": true },
+      "bindings": {
+        "chamber": "cylinder",
+        "crankcase": "crankcase",
+        "exhaust_port": "exhaust-port",
+        "transfer_port": "transfer-port"
+      }
+    }
+  ]
+}
+```
+
+Modules refer to scene objects only through bindings. Learning stages,
+labels and interactions may refer to module instance IDs, for example
+to show the gas-flow module only during certain stages.
+
+### 10.7 Request coverage
+
+`request_coverage` records how each feature the student requested was
+handled. Each entry contains:
+
+-   `request`: the feature, in short plain language, for example "gas
+    flow".
+-   `essential`: whether it is the main point of the request.
+-   `status`: `provided`, `partial` or `unsupported`.
+-   `capabilities`: the capability IDs involved, from the registered
+    vocabulary. Empty when the feature maps to none.
+-   `provided_by`: the template or module instance IDs that provide it.
+    Required for `provided` and `partial`.
+-   `explanation`: a short, student-facing reason. Required for `partial`
+    and `unsupported`.
+
+The viewer uses this record for the request coverage notice (§6.3). It
+is validated by VA-13. A hand-authored specification with no requested
+features may leave it empty.
 
 ------------------------------------------------------------------------
 
@@ -908,6 +1290,8 @@ modular monolith with two runtime roles:
     -   image processing
     -   AI analysis
     -   template matching
+    -   capability planning and module selection
+    -   module composition and dependency resolution
     -   Visualization Specification generation
     -   validation
     -   persistence
@@ -921,8 +1305,11 @@ Architecture requirements:
     The frontend retrieves progress and results asynchronously.
 -   Job state and Visualization Specifications are stored in PostgreSQL.
     Uploaded images and 3D assets are stored in object storage.
--   The visualization engine, templates, AI integration and rendering
-    layers are modular and independent of each other.
+-   The visualization engine, templates, modules, AI integration and
+    rendering layers are modular and independent of each other.
+-   The template and module registries are defined in application code,
+    not in the database. They are bundled with the application and are
+    never loaded from user, AI or database input (§21.3).
 -   Business logic must not depend on Next.js or on Inngest. This lets
     the background workers be deployed independently later, without
     rewriting them (see §11.11).
@@ -935,7 +1322,8 @@ Browser ──► Next.js Route Handler ──► PostgreSQL (create generation,
    │              └─► Inngest event "generation/requested" { generationId }
    │                                   │
    │                         Inngest function (durable steps)
-   │                         understand → plan → match template →
+   │                         understand → select template →
+   │                         plan capabilities → compose modules →
    │                         generate spec → validate → persist
    │                                   │
    │                         PostgreSQL (status, stage, spec)
@@ -1012,12 +1400,21 @@ src/
   renderers/                    # client-only
     2d/                         # SVG renderer
     3d/                         # Three.js renderer
+      modules/                  # trusted renderer implementations, keyed by module ID and version
   visualization-engine/         # isomorphic: no React, Next.js or Three.js imports
     schema.ts                   # Zod schema for the Visualization Specification
     types.ts
     parser.ts
     validator.ts
     behavior-registry.ts
+    capabilities.ts             # the fixed capability vocabulary
+    interfaces.ts               # versioned template interfaces: roles and signals
+  templates/                    # isomorphic: template definitions and registry
+    two-stroke-engine/
+  modules/                      # isomorphic: module manifests, config schemas,
+                                # deterministic logic and the module registry
+    piston-crank-motion/v1/
+    gas-flow/v1/
   server/                       # server-only; framework-independent business logic
     config/
     db/
@@ -1030,7 +1427,7 @@ src/
       provider.ts               # provider-agnostic interface
       providers/                # concrete provider adapters
       prompts/
-    templates/                  # template registry and matching
+    planning/                   # template matching, capability planning, module resolution
     generation/                 # pipeline steps: understand, plan, generate, validate, persist
   inngest/
     client.ts
@@ -1048,7 +1445,11 @@ Dependency rules:
 
 -   `visualization-engine/` depends on nothing application-specific. The
     renderers (browser) and the validation step (server) both use it.
--   `renderers/` depends on `visualization-engine/` only.
+-   `templates/` and `modules/` depend only on `visualization-engine/`.
+    A module never imports a template, and a template never imports a
+    module. They meet only through interfaces.
+-   `renderers/` depends on `visualization-engine/`, `templates/` and
+    `modules/` only.
 -   `server/` must not import `next/*` or `inngest`.
 -   `inngest/functions/` and `app/api/` are thin adapters over
     `server/`.
@@ -1062,14 +1463,27 @@ without rewriting the pipeline. Provider SDKs are imported only inside
 
 Separate the AI pipeline into:
 
-1.  Input understanding.
-2.  Visualization planning.
-3.  Specification generation.
-4.  Optional correction/review.
+1.  Input understanding: concept, components, relationships and
+    requested learning features.
+2.  Template selection.
+3.  Capability planning and module selection.
+4.  Specification generation: template configuration, module
+    configuration and bindings.
+5.  Optional correction/review.
 
 Use structured output where supported, driven by the specification's
 JSON Schema. All output must still be validated by the backend (§11.8)
 before it is persisted or returned.
+
+The AI chooses only from what application code offers it:
+
+-   **Capability vocabulary:** generated from the registries.
+-   **Templates:** the registered templates.
+-   **Modules:** candidates already filtered for compatibility.
+
+Prompt context about capabilities, templates and modules is generated
+from the registries, never written separately by hand. §21.7 sets out
+which steps the AI performs and which are deterministic code.
 
 ### 11.7 Background processing (Inngest)
 
@@ -1085,11 +1499,12 @@ Generation must be asynchronous:
 6.  The Inngest function runs the pipeline as durable steps:
     1.  image processing
     2.  input understanding
-    3.  visualization planning
-    4.  template matching
-    5.  specification generation
-    6.  validation, with a bounded correction attempt
-    7.  persistence
+    3.  template selection
+    4.  capability planning and module selection
+    5.  module composition: dependency resolution and binding
+    6.  specification generation
+    7.  validation, with a bounded correction attempt
+    8.  persistence
 7.  Each step updates the persisted status and stage in PostgreSQL.
 8.  The frontend retrieves progress and the result from the API.
 
@@ -1123,8 +1538,17 @@ Requirements:
     -   references to supported components and behaviours
     -   geometry ranges
     -   concept-specific rules
+    -   template and module versions exist in the registries
+    -   module compatibility with the template and renderer
+    -   module dependencies
+    -   bindings
+    -   each module's configuration
+    -   request coverage
 
-    These cover VA-01 to VA-07.
+    These cover VA-01 to VA-13.
+-   Template definitions and module manifests are themselves validated
+    with Zod, in tests and at start-up. A malformed manifest fails the
+    build rather than a generation.
 
 ### 11.9 Data storage
 
@@ -1134,8 +1558,14 @@ Use PostgreSQL, accessed through Drizzle ORM, for:
 -   Input metadata.
 -   Concept analysis.
 -   Visualization metadata.
--   Visualization specifications (JSONB).
+-   Visualization specifications (JSONB), including the pinned template
+    and module versions.
+-   The capability plan for each generation (requested features,
+    capability mapping and module selection), for debugging.
 -   Template metadata.
+
+Template and module definitions themselves live in application code,
+not in the database (§21.3).
 -   Upload records (issued object key, status, verification results).
 -   Rate-limit counters (§20.5).
 
@@ -1164,7 +1594,8 @@ The endpoints are implemented as Next.js Route Handlers:
 | GET | `/api/v1/generations/{id}` | Retrieve generation status and current stage |
 | GET | `/api/v1/generations/{id}/result` | Retrieve completed result |
 | GET | `/api/v1/visualizations/{id}` | Retrieve visualization metadata and specification |
-| GET | `/api/v1/templates` | List supported templates |
+| GET | `/api/v1/templates` | List supported templates, their capabilities and their interfaces |
+| GET | `/api/v1/modules` | Optional (P2). List registered modules, their versions and the capabilities they provide |
 | GET | `/api/v1/health` | Health check |
 | GET/POST/PUT | `/api/inngest` | Inngest serve endpoint. Internal: called only by Inngest and verified with the Inngest signing key. Not part of the public API. |
 
@@ -1260,11 +1691,18 @@ for malformed requests and unsupported inputs.
 -   Retries are bounded.
 -   Invalid specifications never reach the renderer.
 -   Frontend rendering failures produce recoverable error states.
+-   Every template and module version referenced by a persisted
+    specification remains available, so existing visualizations keep
+    rendering after new versions are published (§21.6).
 
 ### 12.3 Security
 
 -   Validate uploaded files by content and enforce size limits.
 -   Never execute arbitrary AI-generated code.
+-   Run module behaviour only through implementations registered in
+    application code. A specification selects a registered module by ID
+    and version. It can never supply code, a code path or an import
+    location.
 -   Restrict asset access appropriately.
 -   Keep AI provider credentials on the backend, in server-only
     modules. They must never be included in client bundles or in
@@ -1301,6 +1739,9 @@ Record:
 -   AI provider/model identifier.
 -   Validation outcome.
 -   Specification/schema version.
+-   Template and module IDs and versions used.
+-   Capability plan, including unsupported and partial requests.
+    Their frequency shows which modules to build next.
 -   Failure category and diagnostic details.
 
 Do not log API secrets or unnecessary sensitive user content.
@@ -1335,6 +1776,25 @@ Do not log API secrets or unnecessary sensitive user content.
 
   Unsupported renderer feature        Reject or offer a supported
                                       alternative
+
+  A requested feature has no          Generate the visualization and show
+  template or module support          it as unsupported in the request
+                                      coverage notice
+
+  The essential request has no        Do not generate. Show the
+  support                             unsupported state and record
+                                      `unsupported_capability`
+
+  Selected modules are                Bounded correction attempt, then
+  incompatible, missing a             fail safely with diagnostics
+  dependency or wrongly bound         
+
+  Pinned template or module version   Show the unsupported-version state
+  is unavailable                      and record diagnostics
+
+  Module has no implementation for    Offer the other renderer if
+  the requested renderer              supported; otherwise report it as
+                                      unsupported
 
   Missing 3D asset                    Show rendering error and record
                                       diagnostics
@@ -1388,6 +1848,19 @@ adding more context or choosing a supported topic."
 The viewer should display a note when a model is simplified or
 illustrative rather than a full scientific simulation.
 
+**Request coverage notice (example):**
+
+"Not shown: equipotential lines. This visualization doesn't support
+them yet."
+
+**Fidelity labels:**
+
+-   **Illustrative:** "Illustrative. Shows what happens, not exact values."
+-   **Educational:** "Simplified model. Motion follows the real
+    relationships, but some effects are left out."
+
+Do not describe illustrative or educational output as a "simulation".
+
 ------------------------------------------------------------------------
 
 ## 15. Privacy and content handling
@@ -1412,40 +1885,12 @@ before public or commercial launch.
 
 Indicative schedule for a small, focused development effort:
 
-  -----------------------------------------------------------------------
-  Stage                   Indicative timing       Deliverable
-  ----------------------- ----------------------- -----------------------
-  1\. Foundation          Week 1                  Next.js app (App
-                                                  Router, TypeScript),
-                                                  Route Handlers,
-                                                  PostgreSQL schema and
-                                                  migrations, object
-                                                  storage, upload flow,
-                                                  Inngest setup and
-                                                  initial specification
-                                                  schema (Zod/JSON
-                                                  Schema)
-
-  2\. AI pipeline         Weeks 2--3              Provider-agnostic AI
-                                                  service layer;
-                                                  image/text
-                                                  understanding,
-                                                  planning, structured
-                                                  generation and
-                                                  validation as Inngest
-                                                  workflow steps; job
-                                                  status and retries
-
-  3\. Rendering engine    Weeks 3--4              SVG renderer, Three.js
-                                                  renderer, primitives,
-                                                  camera controls,
-                                                  animation and selection
-
-  4\. End-to-end demo     Weeks 5--6              Integrated workflow,
-                                                  initial templates,
-                                                  explanations, testing
-                                                  and error handling
-  -----------------------------------------------------------------------
+| Stage | Indicative timing | Deliverable |
+|---|---|---|
+| 1\. Foundation | Week 1 | Next.js app (App Router, TypeScript), Route Handlers, PostgreSQL schema and migrations, object storage, upload flow, Inngest setup and initial specification schema (Zod/JSON Schema). Capability vocabulary, template capability and interface declarations, and the module manifest schema. |
+| 2\. Rendering engine and modules | Weeks 2--3 | SVG renderer, Three.js renderer, primitives, camera controls, animation and selection. Module registry; the P0 engine modules (piston and crankshaft motion, gas flow) as trusted implementations; dependency resolution, binding and compatibility validation. A hand-authored composed specification renders. |
+| 3\. AI pipeline | Weeks 3--4 | Provider-agnostic AI service layer. Image/text understanding, template selection, capability planning and module selection, structured generation and validation as Inngest workflow steps. Request coverage recorded. Job status and retries. |
+| 4\. End-to-end demo | Weeks 5--6 | Integrated workflow, initial templates and modules, explanations, the boundary test set for unsupported features, testing and error handling. Combustion module if capacity permits. |
 
 The schedule assumes a small team and reuse of suitable assets. Complex
 custom modelling or extensive scientific validation may extend the
@@ -1472,6 +1917,21 @@ timeline.
 -   [ ] Five different illustrations of one supported concept can map to
     the same reusable template.
 -   [ ] Unsupported inputs and generation failures are handled clearly.
+-   [ ] Template and module registries exist. Every template declares
+    its capabilities and interfaces, and every module has a
+    Zod-validated manifest.
+-   [ ] At least one module is composed with a template through
+    validated bindings. It is reused with a second compatible template,
+    or a test-only template implementing the same interfaces.
+-   [ ] Module dependencies are resolved by code, and incompatible or
+    missing modules are rejected by validation.
+-   [ ] Specifications pin exact template and module versions, and
+    published versions are never changed.
+-   [ ] Every requested feature in the boundary test set is reported as
+    unsupported or partial in the viewer. None is faked or silently
+    dropped.
+-   [ ] The viewer shows each visualization's fidelity level, and no
+    illustrative or educational output is presented as physics-based.
 -   [ ] No arbitrary AI-generated executable code runs in the browser.
 -   [ ] Demo is tested in target desktop browsers.
 
@@ -1517,6 +1977,20 @@ Decisions 8 to 14 are resolved. See §20 for the full decisions.
     expire after 10 minutes, and download/view URLs after 15 minutes
     (§20.7).
 
+Decisions 15 to 17 are new and open. They come from the template and
+module architecture (§21).
+
+15. **Capability granularity:** Agree how fine-grained capability IDs
+    should be. For example, is "gas flow" one capability, or separate
+    intake, transfer and exhaust capabilities? Coarser IDs are easier
+    for the AI to map; finer ones allow more precise coverage reports.
+16. **Version retention:** Decide how long old template and module
+    versions are kept once no persisted specification references them.
+    This is linked to decision 5.
+17. **Essential-request judgement:** Decide whether the AI alone marks
+    a request as essential (§10.7), or whether a rule also applies, for
+    example "the first instruction is always essential".
+
 ------------------------------------------------------------------------
 
 ## 19. Recommended implementation order
@@ -1527,22 +2001,33 @@ Decisions 8 to 14 are resolved. See §20 for the full decisions.
     specification.
 3.  Build a small SVG renderer that can load a hand-authored 2D
     specification.
-4.  Implement the Next.js Route Handlers, upload handling to object
+4.  Define the capability vocabulary, template capability and interface
+    declarations, and the module manifest schema. Add `modules` and
+    `request_coverage` to the specification.
+5.  Extract the P0 engine modules (piston and crankshaft motion, gas
+    flow) from the two-stroke template. Implement dependency resolution,
+    binding and compatibility validation. Verify reuse with a test-only
+    template.
+6.  Hand-author composed specifications, including ones with
+    unsupported requests, and confirm that they render and show the
+    coverage notice.
+7.  Implement the Next.js Route Handlers, upload handling to object
     storage, and the Inngest-backed asynchronous job lifecycle. The
     generation ID returns immediately and status is persisted in
     PostgreSQL.
-5.  Integrate AI concept understanding and visualization planning.
-6.  Generate structured specifications and validate them.
-7.  Implement the first reusable templates and domain-specific
-    behaviours.
-8.  Connect the complete upload-to-visualization workflow.
-9.  Test with multiple textbook illustrations and refine prompts and
-    templates.
+8.  Integrate AI concept understanding, template selection and
+    capability planning.
+9.  Generate structured specifications, with module configuration and
+    bindings, and validate them.
+10. Connect the complete upload-to-visualization workflow.
+11. Test with multiple textbook illustrations and the boundary test
+    set. Refine prompts, templates and modules.
 
 **Critical implementation principle:** Prove that a hand-authored
 specification renders correctly before relying on AI to generate it.
 This separates renderer defects from AI-generation defects and makes the
-prototype easier to debug.
+prototype easier to debug. The same applies to modules: a hand-authored
+composed specification must render before AI is asked to compose one.
 
 ------------------------------------------------------------------------
 
@@ -1713,3 +2198,255 @@ Use Cloudflare R2 through its S3-compatible API.
     Specifications. Specifications reference assets by ID or storage
     key.
 -   Keep expiry values in configuration, not scattered through the code.
+
+------------------------------------------------------------------------
+
+## 21. Templates, modules and capabilities
+
+This section defines the capability-aware architecture. It lets the AI
+compose an existing template with compatible modules to support a
+requested learning feature, rather than needing a new template for every
+variation. §1.4 summarises the terms.
+
+### 21.1 Concepts
+
+-   **Capability:** a named learning feature, such as `motion.piston_crank`
+    or `flow.gas`.
+    -   Capability IDs come from a fixed vocabulary defined in code (a Zod
+        enum). Each entry has a short description and a student-facing
+        name.
+    -   The AI cannot create capability IDs. A request that maps to no
+        registered capability is unsupported.
+-   **Template:** the overall structure and domain of a visualization. It
+    declares:
+    -   its scene objects;
+    -   its built-in behaviours;
+    -   its core and optional capabilities;
+    -   the interfaces it exposes to modules.
+-   **Interface:** a named, versioned contract that a template exposes,
+    for example `engine.crank_train@1`. It defines:
+    -   **roles:** named slots that must be bound to scene objects of
+        allowed types, such as `piston` → an object of type `piston`;
+    -   **signals:** deterministic values that modules may read, such as
+        `crank_angle` or `cycle_phase`.
+-   **Module:** a reusable, independently versioned, trusted capability.
+    It attaches to any template that exposes the interfaces it needs.
+    -   It contributes behaviour and visual output for the capabilities
+        it provides.
+    -   It is not tied to one template.
+-   **Behaviour:** a low-level trusted primitive, such as rotation or
+    harmonic motion (§10.3). Templates and modules both use behaviours.
+-   **Visualization Instance:** one template version, plus the selected
+    module versions, their configuration and their bindings. It is
+    described by a validated Visualization Specification (§10).
+
+### 21.2 Template capability declarations
+
+Each template declares, in addition to TP-01 to TP-08:
+
+-   **Core capabilities:** always provided by the template itself. For
+    example, the two-stroke engine template provides the engine's
+    structure, part selection and the operating-cycle stages.
+-   **Optional capabilities:** provided by the template itself but able
+    to be turned on or off through configuration.
+-   **Interfaces:** the interfaces it implements, with its own object
+    for each role and the signals it provides.
+-   **Required capabilities:** capabilities the template cannot work
+    without but does not provide itself. The planner always adds a
+    module that provides them. For example, the two-stroke engine
+    template requires `motion.piston_crank`; without it the engine
+    would be a static model.
+
+A template does not have to implement every capability that its
+concept could show. A capability it lacks may come from a module, or be
+reported as unsupported.
+
+### 21.3 Module registry and manifest
+
+The module registry is defined in application code and bundled with
+the application. Modules are never loaded from the database, from a
+specification or from AI output.
+
+Every module version has a manifest, validated with Zod:
+
+| Field | Purpose |
+|---|---|
+| `id` | Unique module ID, such as `gas-flow` |
+| `name`, `description` | Human-readable name and summary. The description is also used in AI prompt context. |
+| `version` | `MAJOR.MINOR` version of this module |
+| `provides` | Capability IDs that this module provides |
+| `renderers` | Supported renderers: `2d`, `3d` or both |
+| `config_schema` | Zod schema for the module's configuration |
+| `requires_interfaces` | Interfaces the template must expose, with compatible major versions |
+| `compatible_templates` | Optional explicit allow-list of templates. Prefer interfaces. |
+| `bindings` | Roles the module binds to: allowed object types, and whether one or many objects |
+| `signals` | Signals the module reads, and signals it provides to other modules |
+| `dependencies` | Other modules or capabilities required, with compatible versions |
+| `fidelity` | `illustrative`, `educational` or `physics_based` (§21.8) |
+| `implementation` | A reference to the trusted implementation for each renderer, as a key into the renderer's module registry |
+| `assumptions`, `limitations` | Text added to the specification's assumptions and limitations when the module is used |
+| `rules` | Optional deterministic checks specific to the module, for example "rod length at least 2.5 × crank radius" |
+
+### 21.4 Interfaces, signals and bindings
+
+-   Modules interact with a template only through interface roles and
+    signals. A module never reads a template's internals or another
+    module's internals.
+-   Signals are computed deterministically from the shared animation
+    clock. For example, `crank_angle` comes from the piston and
+    crankshaft motion module. Gas flow and combustion read it, so all
+    three stay synchronized.
+-   Interfaces are versioned separately from templates and modules. A
+    breaking change to roles or signals requires a new major interface
+    version.
+-   Bindings are explicit in the specification (§10.6). Application code
+    may propose bindings automatically when a role has exactly one
+    candidate object. The result is still validated.
+
+### 21.5 Dependency resolution and composition
+
+Composition is deterministic application code. The AI does not perform
+it.
+
+1.  Start from the modules the AI selected for missing capabilities.
+2.  Add each module's required dependencies, choosing the latest
+    compatible published version.
+3.  Reject the plan if there is a cycle, a missing dependency, an
+    interface the template does not expose, or an unsupported renderer.
+4.  Reject the plan if two modules provide the same capability for the
+    same bound objects, unless both manifests allow it.
+5.  Bind roles to scene objects, and check object types and counts.
+6.  Pin the exact resolved template and module versions in the
+    specification.
+
+A rejected plan goes back to the AI once, with the resolver's errors, as
+part of the bounded correction (VA-06). If the plan is still invalid,
+the generation fails safely.
+
+### 21.6 Versioning and compatibility
+
+-   Templates, modules and interfaces are versioned independently, as
+    `MAJOR.MINOR`.
+-   A published version is immutable. Any change to behaviour,
+    configuration schema, bindings or output creates a new version. In
+    the repository, each published version lives in its own folder, for
+    example `modules/gas-flow/v1/`.
+-   A major version changes when compatibility breaks: a configuration
+    field is removed or renamed, a role or signal changes, or a
+    dependency changes.
+-   Specifications pin exact versions (§10.5). New generations use the
+    latest compatible versions. Existing visualizations keep the
+    versions they were created with.
+-   A version stays in the registry while any persisted specification
+    references it (§12.2, §18 decision 16).
+
+### 21.7 Capability-aware generation pipeline
+
+| Step | Performed by |
+|---|---|
+| 1\. Receive and analyse the user's image or text input | AI |
+| 2\. Identify the concept, components, relationships and requested learning features, marking which are essential | AI |
+| 3\. Select the most appropriate template from the registry | AI, from the registered list |
+| 4\. Determine the capabilities each requested feature needs, from the vocabulary | AI, from the registered vocabulary |
+| 5\. Compare the required capabilities with the template's core and optional capabilities | Code |
+| 6\. Find compatible modules that can provide the missing capabilities | Code lists the candidates; AI chooses among them when there is more than one |
+| 7\. Resolve module dependencies and the required scene-object bindings | Code; AI may propose bindings |
+| 8\. Compose the template and the selected modules | Code |
+| 9\. Generate the Visualization Specification: configuration, bindings, stages, labels, explanations and request coverage | AI, constrained by the generated JSON Schema |
+| 10\. Validate the specification, module compatibility, dependencies, bindings and coverage | Code (VA-01 to VA-13) |
+| 11\. Persist the validated specification | Code |
+| 12\. Render the visualization with the appropriate renderer | Browser |
+
+Rules for unsupported capabilities:
+
+-   The system must not invent capabilities. A feature that no template
+    or registered, compatible module provides is recorded as
+    `unsupported`, with a student-facing reason.
+-   If the template covers the concept and every essential request is
+    provided, the generation completes. Non-essential unsupported or
+    partial features appear in the request coverage notice.
+-   If an essential request cannot be provided, the generation does not
+    produce a visualization that ignores it. It ends in the unsupported
+    state with failure category `unsupported_capability`.
+-   A feature is `partial` when the specification can express it but the
+    output conveys it only in part. For example, a stage may focus on
+    field strength but the renderer adds no extra emphasis.
+
+### 21.8 Simulation fidelity
+
+| Level | Meaning | Example |
+|---|---|---|
+| Illustrative | Visual indicators of what happens, without computed values | Arrows showing gas-flow direction; colour by cycle stage for temperature |
+| Educational | Simplified, deterministic animation that follows the real relationships between parts | Slider-crank kinematics; small-angle pendulum; Coulomb field lines |
+| Physics-based | Scientifically computed simulation | CFD, pressure and temperature fields, combustion modelling |
+
+-   The initial prototype uses only illustrative and educational
+    fidelity. No module in the prototype may declare `physics_based`.
+-   Exact kinematics is still educational, not physics-based, because it
+    models geometry, not forces, gas dynamics or heat transfer.
+-   A visualization shows the lowest fidelity level among its template
+    and modules. Module-specific assumptions are listed with the other
+    assumptions.
+-   Never present simplified animation as a scientifically accurate
+    simulation (§14).
+
+### 21.9 Scope: implement now versus defer
+
+**Implement in the initial prototype:**
+
+-   Template registry.
+-   Module registry.
+-   Template capability and interface declarations.
+-   Module manifests and configuration schemas.
+-   Reusable, trusted modules: the P0 engine modules, then combustion if
+    capacity permits (§9.4).
+-   Capability planning and module selection by AI.
+-   Module composition and configuration.
+-   Module dependency resolution.
+-   Module-to-scene-object bindings.
+-   Compatibility and specification validation.
+-   Independent template and module versioning.
+-   Clear handling of unsupported capabilities, through request coverage.
+-   Reuse verified against a second compatible template or a test-only
+    template implementing the same interfaces.
+
+**Explicitly defer:**
+
+-   AI-generated executable module implementations.
+-   AI autonomously modifying existing templates.
+-   Automatic publication of AI-created modules.
+-   Autonomous capability development.
+-   AI-generated arbitrary Three.js or SVG code.
+-   Community-created modules and a module marketplace.
+-   Advanced physics-based simulation engines.
+
+Do not expand the prototype into a general-purpose, autonomous
+visualization development platform. Modules are added by developers, in
+code, through normal review.
+
+------------------------------------------------------------------------
+
+## 22. Future direction: AI-assisted capability development
+
+This section describes possible future architecture only. Nothing here
+is implemented in the current prototype.
+
+The request coverage records (§10.7) and capability-plan logs (§12.6)
+show which features students ask for that the system cannot yet
+provide. A future system could use them to help develop new
+capabilities:
+
+1.  AI identifies frequently requested missing capabilities.
+2.  AI proposes a new module: manifest, configuration schema, interfaces
+    and fidelity level.
+3.  AI generates implementation candidates and tests.
+4.  Candidates run only in an isolated environment, never in the
+    production application.
+5.  Each candidate must pass automated tests, compatibility validation
+    and a scientific review of the concept it shows.
+6.  A person approves the module before it is registered and published,
+    through the same versioning rules as hand-written modules (§21.6).
+
+The manifest, interface and validation model in §21 is designed so that
+such modules could be added later without changing the specification
+contract or the renderers.

@@ -11,10 +11,11 @@ Users should be able to:
 - Enter a STEM concept or topic using a text prompt.
 - Have AI interpret the input, identify the underlying concept, components, and relationships.
 - Match the identified concept to an existing visualization template.
-- Generate a structured Visualization Specification that configures the selected template.
+- Add compatible, reusable modules for requested learning features the template does not provide itself.
+- Generate a structured Visualization Specification that configures the selected template and modules.
 - Explore the resulting interactive visualization through a web-based viewer.
 
-The goal is not to build a generic image-to-video generator. It is to build a template-driven educational visualization engine where AI understands the educational content and configures trusted, reusable visualization templates.
+The goal is not to build a generic image-to-video generator. It is to build a template-driven educational visualization engine where AI understands the educational content, then selects, configures and composes trusted, reusable templates and modules.
 
 The initial audience is STEM students.
 
@@ -26,14 +27,16 @@ The initial audience is STEM students.
 
 Follow these principles throughout development:
 
-1. **Template-first generation:** AI should identify concepts and configure existing templates rather than generate arbitrary visualization code.
+1. **Template-first generation:** AI should identify concepts, configure existing templates and compose them with registered modules, rather than generate arbitrary visualization code.
 2. **Structured output:** AI must produce a structured Visualization Specification that conforms to a defined schema.
 3. **Deterministic rendering:** Visualization behaviour and rendering should be controlled by trusted application code, not arbitrary AI-generated JavaScript.
 4. **Renderer independence:** Educational concepts and visualization specifications should be independent of the underlying 2D or 3D rendering implementation.
 5. **Scientific accuracy:** Prioritize scientifically accurate representations. Clearly communicate simplifications and limitations.
-6. **Reusable templates:** Different input images representing the same concept should be capable of using the same underlying template.
-7. **Modular architecture:** Keep AI services, templates, validation, visualization logic, and rendering independent.
+6. **Reusable templates and modules:** Different input images representing the same concept should be capable of using the same underlying template. A module should work with any template that exposes a compatible interface.
+7. **Modular architecture:** Keep AI services, templates, modules, validation, visualization logic, and rendering independent.
 8. **Prototype focus:** Prioritize proving the generative workflow and interactive visualization experience before introducing additional product features.
+9. **Never invent capabilities:** If no template or registered module can provide a requested feature, report it as unsupported. Never fake it and never drop it silently.
+10. **Honest fidelity:** Label output as illustrative or educational. Never present a simplified animation as a physics-based simulation.
 
 ---
 
@@ -80,6 +83,8 @@ The application should have clearly separated modules for:
 - AI integration
 - Background workflows
 - Template registry
+- Module registry
+- Capability planning and module composition
 - Visualization specification generation
 - Visualization validation
 - 2D rendering
@@ -97,16 +102,20 @@ The expected workflow is:
 5. The background workflow retrieves the input.
 6. The image is preprocessed if necessary.
 7. A multimodal AI model analyses the input.
-8. The system identifies the STEM concept, components, and relationships.
+8. The system identifies the STEM concept, components, relationships, and requested learning features.
 9. The system selects a compatible visualization template.
-10. AI generates a Visualization Specification based on that template.
-11. The specification is validated against the schema and template-specific rules.
-12. If validation fails, the workflow may perform a bounded correction/retry.
-13. The validated specification is saved in PostgreSQL.
-14. The generation status is updated to completed.
-15. The frontend retrieves the result and renders the visualization.
+10. The system determines the capabilities the request needs and compares them with the template's built-in capabilities.
+11. The system selects compatible modules for missing capabilities, then resolves their dependencies and scene-object bindings in code.
+12. AI generates a Visualization Specification for the composed template and modules, including request coverage.
+13. The specification is validated against the schema, template and module rules, compatibility, dependencies, and bindings.
+14. If validation fails, the workflow may perform a bounded correction/retry.
+15. The validated specification is saved in PostgreSQL.
+16. The generation status is updated to completed.
+17. The frontend retrieves the result and renders the visualization.
 
 Unsupported concepts should produce a clear, understandable error or unsupported-result state. Never fabricate a visualization simply to complete a generation request.
+
+Requested features that nothing registered can provide are recorded as `unsupported` in the specification's request coverage and shown in the viewer. If an essential request is unsupported, the generation ends in the unsupported state (category `unsupported_capability`) rather than producing a visualization that ignores it. See PRD §21.7.
 
 ### 4.2 Important separation of responsibilities
 
@@ -125,6 +134,8 @@ Unsupported concepts should produce a clear, understandable error or unsupported
 - AI analysis.
 - Concept identification.
 - Template matching.
+- Capability planning and module selection.
+- Module dependency resolution and binding (deterministic code, not AI).
 - Specification generation.
 - Specification validation.
 - Bounded correction and retries.
@@ -136,6 +147,7 @@ Unsupported concepts should produce a clear, understandable error or unsupported
 - Renderer selection.
 - Object creation.
 - Behaviour execution.
+- Module execution through registered, trusted implementations.
 - Animation control.
 - Camera and interaction controls.
 - Labels and educational explanations.
@@ -183,6 +195,9 @@ src/
 │
 ├── modules/
 │   ├── templates/
+│   ├── capabilities/           # capability vocabulary; interfaces (roles, signals)
+│   ├── viz-modules/            # visualization modules: manifests, config schemas,
+│   │                           # deterministic logic, registry; one folder per version
 │   ├── visualization/
 │   │   ├── specification/
 │   │   ├── validation/
@@ -192,7 +207,8 @@ src/
 │
 ├── renderers/
 │   ├── 2d/
-│   └── 3d/
+│   └── 3d/                     # each renderer keeps its module implementations
+│                               # in a viz-modules/ folder, keyed by module ID and version
 │
 ├── workers/
 │   └── generate-visualization.ts
@@ -205,6 +221,8 @@ public/
 ```
 
 This structure is a guideline, not a requirement to create every directory immediately. Avoid empty abstractions and unnecessary folders. Introduce modules as they become useful.
+
+`src/modules/` holds code modules in general. Visualization modules (§7.2) live in `src/modules/viz-modules/`, so the two meanings of "module" don't collide. Templates and visualization modules must never import each other. They meet only through interfaces.
 
 ---
 
@@ -219,7 +237,8 @@ It must be:
 - Versioned.
 - Independent of Three.js or SVG implementation details.
 - Validated before rendering.
-- Configurable through trusted templates.
+- Configurable through trusted templates and modules.
+- Free of executable code, generated renderer code, and code paths or import locations.
 - Capable of describing educational content and interactions.
 
 At a minimum, the specification should support:
@@ -227,8 +246,9 @@ At a minimum, the specification should support:
 - Schema version.
 - Visualization ID.
 - Concept and subject metadata.
-- Template identifier and version.
+- Template identifier and exact version.
 - Renderer type (`2d` or `3d`).
+- Selected modules: exact ID and version, configuration, and bindings to scene objects.
 - Scene configuration.
 - Objects and components.
 - Object relationships.
@@ -239,6 +259,8 @@ At a minimum, the specification should support:
 - Learning objectives.
 - Educational explanations.
 - Assets.
+- Request coverage: for each requested feature, `provided`, `partial` or `unsupported`, what provides it, and a short reason.
+- Fidelity level.
 - Assumptions and limitations.
 
 Example conceptual structure:
@@ -259,12 +281,21 @@ Example conceptual structure:
   "scene": {},
   "objects": [],
   "relationships": [],
+  "modules": [
+    {
+      "id": "gas",
+      "module": { "id": "gas-flow", "version": "1.0" },
+      "config": {},
+      "bindings": { "chamber": "cylinder", "exhaust_port": "exhaust-port" }
+    }
+  ],
   "behaviours": [],
   "animations": [],
   "interactions": [],
   "labels": [],
   "learningStages": [],
   "assets": [],
+  "requestCoverage": [],
   "assumptions": [],
   "limitations": []
 }
@@ -281,13 +312,26 @@ This is illustrative only. Define the actual schema deliberately and keep it con
 5. Validate all AI-generated output.
 6. Never pass unvalidated specifications to the renderer.
 7. Validate references to template objects, behaviours, animations, and assets.
-8. Restrict AI output to supported template configuration fields.
+8. Restrict AI output to supported template and module configuration fields.
 9. Implement bounded retries for invalid specifications.
 10. Preserve the original AI response and useful validation errors for debugging, subject to appropriate data-retention rules.
+11. Validate that referenced template and module versions exist, that modules are compatible with the template and renderer, that dependencies are present with no cycles or conflicts, that every required binding role points to an existing object of an allowed type, and that each module's configuration matches its schema.
+12. Validate request coverage: every `provided` entry must name a capability that the template or an included module actually provides.
+13. Pin exact template and module versions. Never silently upgrade a stored specification.
 
 ---
 
-## 7. Template System
+## 7. Templates, Modules and Capabilities
+
+PRD §21 defines this architecture in full.
+
+- **Template:** the overall structure and domain of a visualization, such as a two-stroke engine, an electric field or a pendulum.
+- **Module:** a reusable, independently versioned, trusted capability that attaches to any template exposing a compatible interface, such as gas flow or piston and crankshaft motion.
+- **Capability:** a named learning feature from a fixed vocabulary defined in code, such as `flow.gas`. AI maps requests to capabilities; it cannot create new capability IDs.
+- **Interface:** a versioned contract a template exposes to modules: object roles to bind, and signals modules may read, such as `crank_angle`.
+- **Visualization Instance:** one template version plus selected module versions, their configuration and their bindings, described by a validated specification.
+
+### 7.1 Templates
 
 Templates are trusted, reusable definitions of how a particular STEM concept should be visualized.
 
@@ -305,16 +349,42 @@ A template should define:
 - Labels and educational content requirements.
 - Required and optional assets.
 - Default values and constraints.
+- Core capabilities (always provided) and optional capabilities (provided, but configurable).
+- The interfaces it exposes to modules.
 
-A template should contain or reference deterministic behaviour implementations.
+A template should contain or reference deterministic behaviour implementations. It does not have to implement every capability its concept could show: a missing capability may come from a module, or be reported as unsupported.
 
 AI should select and configure templates. It should not create arbitrary Three.js scenes or executable JavaScript.
 
 Keep template definitions separate from generated visualization instances.
 
-One template can power many different visualizations through different configurations.
+One template can power many different visualizations through different configurations and module combinations.
 
-### Initial template candidates
+### 7.2 Modules
+
+Every module version has a Zod-validated manifest declaring:
+
+- ID, name, description and version.
+- Capabilities it provides.
+- Supported renderers.
+- Configuration schema.
+- Required interfaces, or an explicit list of compatible templates (prefer interfaces).
+- Binding roles and allowed object types.
+- Signals it reads and provides.
+- Dependencies on other modules.
+- Fidelity level: `illustrative`, `educational` or `physics_based`.
+- Trusted implementation reference for each renderer.
+- Assumptions, limitations and module-specific rules.
+
+Module rules:
+
+- The template and module registries are defined in application code. Never load a module from the database, a specification or AI output.
+- A module interacts with a template only through interface roles and signals. It never reads template or other module internals, and contains no template-specific code.
+- Dependency resolution, version selection and compatibility checks are deterministic code. AI only chooses among compatible candidates and proposes configuration and bindings.
+- Templates, modules and interfaces are versioned independently, as `MAJOR.MINOR`. Published versions are immutable: any change creates a new version in its own folder. Keep every version that a stored specification references.
+- No module in the prototype may declare `physics_based` fidelity.
+
+### 7.3 Initial template candidates
 
 The initial prototype should focus on a small number of polished examples:
 
@@ -322,7 +392,23 @@ The initial prototype should focus on a small number of polished examples:
 2. Electric field around charges — 2D initially.
 3. Simple pendulum — 2D.
 
-Do not expand the template catalogue without first proving the end-to-end generation workflow.
+Do not expand the template catalogue without first proving the end-to-end generation workflow. A four-stroke engine is the natural next template, because it would reuse the engine modules, but it is not part of the initial prototype.
+
+### 7.4 Initial engine modules
+
+Build the smallest set that delivers a polished two-stroke demo (PRD §9.4):
+
+- **P0:** piston and crankshaft motion (`motion.piston_crank`, educational); gas flow (`flow.gas`, illustrative).
+- **P1:** combustion (`process.combustion`, illustrative); valve operation (`mechanism.valve_timing`, educational).
+- **P2, deferred:** fuel flow and injection; temperature visualization (illustrative only, with no numeric temperatures).
+
+The electric-field and pendulum templates use built-in capabilities only. Until a second engine template exists, verify module reuse with a test-only template that implements the same interfaces.
+
+### 7.5 Implement now versus defer
+
+Implement in the prototype: template and module registries, capability and interface declarations, module manifests and config schemas, reusable trusted modules, AI capability planning and module selection, composition, dependency resolution, bindings, compatibility validation, independent versioning, and request coverage for unsupported features.
+
+Defer: AI-generated module implementations, AI modifying templates, automatic publication of AI-created modules, autonomous capability development, AI-generated Three.js or SVG code, community modules or a marketplace, and physics-based simulation engines. Do not turn the prototype into a general-purpose, autonomous visualization development platform. PRD §22 describes the future direction only.
 
 ---
 
@@ -343,10 +429,12 @@ lib/ai/
 │   ├── analyse-input.ts
 │   ├── identify-concept.ts
 │   ├── select-template.ts
+│   ├── plan-capabilities.ts
 │   └── generate-specification.ts
 └── services/
     ├── analyse-input.ts
     ├── match-template.ts
+    ├── plan-capabilities.ts
     └── generate-specification.ts
 ```
 
@@ -354,10 +442,13 @@ AI tasks should be separated into logical operations:
 
 1. Input understanding.
 2. Concept identification.
-3. Component and relationship extraction.
+3. Component, relationship and requested-feature extraction.
 4. Template matching.
-5. Template configuration.
-6. Visualization Specification generation.
+5. Capability planning and module selection.
+6. Template and module configuration, and binding proposals.
+7. Visualization Specification generation, including request coverage.
+
+AI chooses only from what code offers it: the registered capability vocabulary, the registered templates, and module candidates already filtered for compatibility. Generate prompt context about capabilities, templates and modules from the registries. Never write it separately by hand.
 
 Use structured outputs whenever supported by the selected model/provider.
 
@@ -365,7 +456,7 @@ Do not assume AI responses are correct. Validate them against application schema
 
 Keep API keys and provider credentials on the server. Never expose them to the browser.
 
-Do not allow AI-generated code to execute in the application.
+Do not allow AI-generated code to execute in the application. This includes module implementations: AI configures and composes registered modules, it never writes them.
 
 ---
 
@@ -405,7 +496,7 @@ Keep generation status in PostgreSQL as the application's source of truth. Do no
 - Make workflow steps idempotent where possible.
 - Avoid duplicate generation records.
 - Use bounded retries.
-- Distinguish transient provider errors from permanent validation or unsupported-concept errors.
+- Distinguish transient provider errors from permanent validation, unsupported-concept or unsupported-capability errors.
 - Record useful failure information.
 - Ensure a failed job can be investigated and safely retried.
 - Do not put image binaries or other large files in queue payloads. Pass storage keys or references instead.
@@ -425,7 +516,8 @@ Initial endpoint suggestions:
 | GET | `/api/v1/generations/[id]` | Retrieve generation status |
 | GET | `/api/v1/generations/[id]/result` | Retrieve the completed result |
 | GET | `/api/v1/visualizations/[id]` | Retrieve visualization metadata and specification |
-| GET | `/api/v1/templates` | List supported templates |
+| GET | `/api/v1/templates` | List supported templates, their capabilities and interfaces |
+| GET | `/api/v1/modules` | Optional. List registered modules, versions and capabilities |
 | GET | `/api/v1/health` | Health check |
 
 `POST /api/v1/uploads` does not receive image bytes. It validates file metadata and returns an upload ID and a signed upload URL. The browser then uploads directly to object storage. See PRD §11.10 for the full endpoint list.

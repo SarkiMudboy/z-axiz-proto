@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { electricFieldExample } from "@/modules/templates/electric-field/example";
 import { simplePendulumExample } from "@/modules/templates/simple-pendulum/example";
 import { twoStrokeEngineExample } from "@/modules/templates/two-stroke-engine/example";
+import { twoStrokeEngineExampleV1_0 } from "@/modules/templates/two-stroke-engine/example.v1_0.fixture";
 import { VisualizationSpec } from "../specification/schema";
 import {
   cycleSeconds,
@@ -17,6 +18,7 @@ import {
 const pendulum = VisualizationSpec.parse(simplePendulumExample);
 const field = VisualizationSpec.parse(electricFieldExample);
 const engine = VisualizationSpec.parse(twoStrokeEngineExample);
+const engineV1_0 = VisualizationSpec.parse(twoStrokeEngineExampleV1_0);
 
 describe("runtime", () => {
   it("derives the pendulum cycle from the length parameter", () => {
@@ -33,9 +35,9 @@ describe("runtime", () => {
     expect(like.visible.get("q-pos-2")).toBe(true);
   });
 
-  it("shows engine gas only during its stage", () => {
-    const power = engine.learning_stages.find((s) => s.id === "power")!;
-    const { visible } = resolveObjects(engine, {}, power);
+  it("shows 1.0 engine gas objects only during their stage", () => {
+    const power = engineV1_0.learning_stages.find((s) => s.id === "power")!;
+    const { visible } = resolveObjects(engineV1_0, {}, power);
     expect(visible.get("gas-combustion")).toBe(true);
     expect(visible.get("gas-compression")).toBe(false);
   });

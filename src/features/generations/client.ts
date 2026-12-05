@@ -47,7 +47,9 @@ export const GENERATION_STAGES: readonly { id: GenerationStage; label: string; d
 export type GenerationStatus = {
   status: "queued" | "processing" | "completed" | "failed";
   stage: GenerationStage;
-  failureCategory?: "unsupported" | "error";
+  failureCategory?: "unsupported" | "unsupported_capability" | "error";
+  /** Student-facing reason, for unsupported_capability only. */
+  failureDetail?: string;
   visualizationId?: string;
 };
 
@@ -109,13 +111,15 @@ export async function fetchGenerationStatus(id: string, signal?: AbortSignal): P
   const data = (await res.json()) as {
     status: GenerationStatus["status"];
     stage: GenerationStage;
-    failure_category?: "unsupported" | "error";
+    failure_category?: "unsupported" | "unsupported_capability" | "error";
+    failure_detail?: string;
     visualization_id?: string;
   };
   return {
     status: data.status,
     stage: data.stage,
     failureCategory: data.failure_category,
+    failureDetail: data.failure_detail,
     visualizationId: data.visualization_id,
   };
 }

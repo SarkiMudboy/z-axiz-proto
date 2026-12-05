@@ -20,6 +20,13 @@ export const DOWNLOAD_URL_TTL_SECONDS = 15 * 60;
  */
 export const MAX_IMAGE_DIMENSION = 8000;
 
+/**
+ * Longest edge of the copy of an upload sent to the model. Larger images add
+ * transfer and image-processing time without helping a diagram read better;
+ * Claude downscales anything above this itself. The original is kept as is.
+ */
+export const MODEL_IMAGE_MAX_EDGE = 1568;
+
 /** Rate limits per fixed window (PRD §20.5). */
 export const RATE_LIMITS = {
   upload: { limit: 20, windowSeconds: 60 },

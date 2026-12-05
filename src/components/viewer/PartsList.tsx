@@ -82,7 +82,10 @@ export function SourceBlock({ spec, templateVersion }: { spec: VisualizationSpec
           </div>
         </div>
       ) : (
-        <p className="type-body-s text-on-depth-primary">“{source.prompt}”</p>
+        <div className="type-body-s flex flex-col gap-0.5">
+          <p className="text-on-depth-primary">“{source.prompt}”</p>
+          {source.kind === "text" && source.instruction && <p className="text-on-depth-muted">“{source.instruction}”</p>}
+        </div>
       )}
       <p className="type-body-s text-on-depth-secondary">
         Interpreted as: {spec.metadata.concept} (template v{major})

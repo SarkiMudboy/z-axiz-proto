@@ -5,7 +5,7 @@ import type { VisualizationSpecInput } from "@/modules/visualization/specificati
  * Content follows the viewer design (Figma 43:26311).
  */
 export const simplePendulumExample: VisualizationSpecInput = {
-  schema_version: "1.0",
+  schema_version: "1.1",
   id: "example-simple-pendulum",
   title: "Simple pendulum",
   concept_id: "simple-pendulum",
@@ -17,7 +17,7 @@ export const simplePendulumExample: VisualizationSpecInput = {
     summary: "An idealised pendulum swinging under gravity, with adjustable length and amplitude.",
     source: { kind: "example", prompt: "Show how a simple pendulum swings." },
     renderer_choice: { requested: "auto" },
-    fidelity: { level: "ideal_model", badge: "Ideal model" },
+    fidelity: { level: "educational", badge: "Ideal model" },
   },
   scene: {
     kind: "2d",
@@ -169,6 +169,15 @@ export const simplePendulumExample: VisualizationSpecInput = {
         "Out and back again takes one period. It depends only on the length and gravity, T ≈ 2π√(L/g), not on the mass or, for small swings, the amplitude.",
       playback: { mode: "loop", start: 0, end: 1 },
       focus: ["arm"],
+    },
+  ],
+  request_coverage: [
+    {
+      request: "how a simple pendulum swings",
+      essential: true,
+      status: "provided",
+      capabilities: ["motion.pendulum", "readout.period", "control.pendulum_parameters"],
+      provided_by: ["simple-pendulum"],
     },
   ],
   assumptions: [

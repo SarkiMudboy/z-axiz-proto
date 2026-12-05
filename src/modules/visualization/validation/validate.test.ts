@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { electricFieldExample } from "@/modules/templates/electric-field/example";
 import { simplePendulumExample } from "@/modules/templates/simple-pendulum/example";
 import { twoStrokeEngineExample } from "@/modules/templates/two-stroke-engine/example";
+import { twoStrokeEngineExampleV1_0 } from "@/modules/templates/two-stroke-engine/example.v1_0.fixture";
+import { electricFieldLimitsExample } from "@/modules/templates/electric-field/example-limits";
 import { validateSpecification } from "./validate";
 
 const clone = <T>(v: T): T => structuredClone(v);
@@ -14,7 +16,9 @@ describe("hand-authored examples", () => {
   it.each([
     ["pendulum", simplePendulumExample],
     ["electric field", electricFieldExample],
-    ["two-stroke engine", twoStrokeEngineExample],
+    ["two-stroke engine (template 1.1 + modules)", twoStrokeEngineExample],
+    ["two-stroke engine (stored 1.0 spec)", twoStrokeEngineExampleV1_0],
+    ["electric field with unsupported requests", electricFieldLimitsExample],
   ])("%s passes validation", (_, example) => {
     expect(messages(example)).toEqual([]);
   });
@@ -76,10 +80,9 @@ describe("validation failures", () => {
     expect(messages(spec).some((m) => m.includes("exhaust port must open before"))).toBe(true);
   });
 
-  it("rejects a connecting rod that is too short (VA-05)", () => {
+  it("applies module rules: a connecting rod that is too short (VA-05)", () => {
     const spec = clone(twoStrokeEngineExample);
-    const sc = spec.behaviors!.find((b) => b.type === "slider_crank");
-    if (sc?.type === "slider_crank") sc.params.rod_length = 0.8;
+    spec.modules!.find((m) => m.id === "motion")!.config!.rod_length = 0.8;
     expect(messages(spec).some((m) => m.includes("at least 2.5×"))).toBe(true);
   });
 

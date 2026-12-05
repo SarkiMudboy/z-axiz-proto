@@ -4,7 +4,7 @@
  * status updates are keyed by generation ID so retries stay idempotent.
  */
 import "server-only";
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { db } from "@/server/db/client";
 import { generations, type GenerationRow } from "@/server/db/schema";
 import { newGenerationId } from "@/server/ids";
@@ -49,6 +49,7 @@ export async function updateStage(id: string, stage: GenerationStage): Promise<v
     .where(eq(generations.id, id));
 }
 
+
 export async function markCompleted(id: string, visualizationId: string): Promise<void> {
   await db
     .update(generations)
@@ -56,9 +57,18 @@ export async function markCompleted(id: string, visualizationId: string): Promis
     .where(eq(generations.id, id));
 }
 
+export async function savePlan(id: string, plan: Record<string, unknown>): Promise<void> {
+  await db.update(generations).set({ plan, updatedAt: new Date() }).where(eq(generations.id, id));
+}
+
+/**
+ * Records a terminal failure. A failure already recorded is kept: a permanent
+ * failure is written with its precise category before the workflow stops, and
+ * the workflow's generic failure handler must not overwrite it.
+ */
 export async function markFailed(
   id: string,
-  category: "unsupported" | "error",
+  category: GenerationRow["failureCategory"] & string,
   detail: string,
   diagnostics?: Record<string, unknown>,
 ): Promise<void> {
@@ -71,5 +81,5 @@ export async function markFailed(
       failureDiagnostics: diagnostics ?? null,
       updatedAt: new Date(),
     })
-    .where(eq(generations.id, id));
+    .where(and(eq(generations.id, id), ne(generations.status, "failed")));
 }

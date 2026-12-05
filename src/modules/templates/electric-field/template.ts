@@ -37,6 +37,11 @@ export const electricFieldTemplate: TemplateDefinition = {
   subject: "Electromagnetism",
   concepts: ["electric-field"],
   renderers: ["2d"],
+  capabilities: {
+    core: ["structure.parts", "process.stages", "field.lines", "field.arrangements"],
+    optional: ["field.direction", "field.line_density"],
+  },
+  fidelity: "educational",
   components: {
     charge: {
       name: "Point charge",

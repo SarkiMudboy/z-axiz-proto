@@ -1,36 +1,34 @@
 /**
- * Procedural two-stroke engine for the 3D renderer (template
- * two-stroke-engine). Imperative Three.js; driven by the trusted rotation and
- * slider_crank behaviours only.
+ * Two-stroke engine scene for the 3D renderer (template two-stroke-engine,
+ * 1.0 and 1.1). Imperative Three.js.
+ *
+ * The engine's parts come from the authored glTF model when it fits the
+ * specification's geometry (model.ts), and are otherwise generated
+ * procedurally (procedural.ts). Either way the scene moves them with
+ * crank-train signals (crank angle, pin height, rod angle), from the
+ * piston-crank-motion module (1.1) or the legacy rotation and slider_crank
+ * behaviours (1.0). It implements the engine interfaces for modules through an
+ * EngineInterfaceContext, and attaches each module's trusted 3D
+ * implementation; modules never touch the parts.
  *
  * Coordinates: y up, crank axis along z through the origin, viewer at +z.
- * The cylinder, head and crankcase are cut away (front half removed) so the
- * piston, rod and crank are visible. Port windows sit exactly where the piston
- * crown uncovers them at their opening crank angles, so the animation and the
- * port timing agree.
  */
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { crankAngleAt, crownHeight, deg, pinHeight, rodAngle } from "@/modules/visualization/behaviours/slider-crank";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { deg } from "@/modules/visualization/behaviours/slider-crank";
 import type { Behavior, Label, Scene3D, VisualizationSpec } from "@/modules/visualization/specification/schema";
+import type { GasPhase } from "@/modules/viz-modules/gas-flow/v1/manifest";
+import { getModule } from "@/modules/viz-modules/registry";
+import { MODULES_3D } from "../viz-modules";
+import { buildGasRegions, fitColumns } from "../viz-modules/gas-flow-v1";
+import type { Module3D, Module3DFactory } from "../viz-modules/types";
+import { buildModelEngine, loadEngineModel, modelFits } from "./model";
+import { readGeometry, type EngineParts } from "./parts";
+import { buildProceduralEngine } from "./procedural";
 
 const C = {
-  casting: 0x8f8c85,
-  castingDark: 0x6f6c66,
-  cut: 0xd8d4c8,
-  inner: 0x5a5853,
-  piston: 0x9a978f,
-  pistonTop: 0xb5b2aa,
-  rod: 0x6c6964,
-  crank: 0x7a7771,
-  crankCut: 0xa8b394,
-  steel: 0xc9c6bd,
-  ceramic: 0xeeebe3,
   signal: 0xd4f53c,
-  intake: 0xa3ae8a,
-  combustion: 0x6e8a1a,
-  combustionCore: 0xa3be2a,
-  exhaust: 0x5c5a55,
   grid: 0x2a2a28,
 };
 
@@ -47,94 +45,14 @@ export type EngineController = {
   dispose(): void;
 };
 
-type Geometry = {
-  r: number;
-  l: number;
-  pinToCrown: number;
-  pistonH: number;
-  bore: number;
-  headInner: number;
-  barrelBottom: number;
-  exhaustTop: number;
-  transferTop: number;
-  crownBDC: number;
-  webR: number;
-  fins: number;
-  ccw: boolean;
-  startAngle: number;
-  revolutions: number;
-};
-
-function readGeometry(spec: VisualizationSpec, behaviors: readonly Behavior[]): Geometry {
-  const prop = (type: string) => spec.objects.find((o) => o.type === type)?.properties ?? {};
-  const sc = behaviors.find((b) => b.type === "slider_crank");
-  const rot = behaviors.find((b) => b.type === "rotation");
-  if (sc?.type !== "slider_crank" || rot?.type !== "rotation") throw new Error("Engine behaviours missing");
-  const { crank_radius: r, rod_length: l } = sc.params;
-  const piston = prop("piston") as { height: number; pin_to_crown: number };
-  const cyl = prop("cylinder") as { bore: number; fins: number };
-  const exhaust = prop("exhaust_port") as { opens_deg?: number };
-  const transfer = prop("transfer_port") as { opens_deg?: number };
-  const crank = prop("crankshaft") as { web_radius: number };
-  const crownTDC = crownHeight(0, r, l, piston.pin_to_crown);
-  return {
-    r,
-    l,
-    pinToCrown: piston.pin_to_crown,
-    pistonH: piston.height,
-    bore: cyl.bore,
-    headInner: crownTDC + 0.1,
-    barrelBottom: 0.7,
-    exhaustTop: crownHeight(exhaust.opens_deg ?? 100, r, l, piston.pin_to_crown),
-    transferTop: crownHeight(transfer.opens_deg ?? 120, r, l, piston.pin_to_crown),
-    crownBDC: crownHeight(180, r, l, piston.pin_to_crown),
-    webR: crank.web_radius,
-    fins: cyl.fins,
-    ccw: rot.params.direction === "ccw",
-    startAngle: rot.params.start_angle_deg,
-    revolutions: rot.params.revolutions_per_cycle,
-  };
-}
-
-const mat = (color: number, opts: THREE.MeshStandardMaterialParameters = {}) =>
-  new THREE.MeshStandardMaterial({ color, roughness: 0.78, metalness: 0.08, ...opts });
-
-/** Back half of a thick tube (axis y), with cream faces where it was cut. */
-function halfTube(inner: number, outer: number, y0: number, y1: number, outerMat: THREE.Material, innerMat: THREE.Material, cutMat: THREE.Material) {
-  const g = new THREE.Group();
-  const h = y1 - y0;
-  const seg = 48;
-  const outerMesh = new THREE.Mesh(new THREE.CylinderGeometry(outer, outer, h, seg, 1, true, Math.PI / 2, Math.PI), outerMat);
-  // Clone before flipping the side: materials are shared across parts.
-  const backMat = innerMat.clone();
-  backMat.side = THREE.BackSide;
-  const innerMesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(inner, inner, h, seg, 1, true, Math.PI / 2, Math.PI),
-    backMat,
-  );
-  outerMesh.position.y = innerMesh.position.y = y0 + h / 2;
-  g.add(outerMesh, innerMesh);
-  // Cut faces at z = 0 on both sides, and the half rings top and bottom.
-  for (const sx of [-1, 1]) {
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(outer - inner, h), cutMat);
-    face.position.set((sx * (inner + outer)) / 2, y0 + h / 2, 0.001);
-    g.add(face);
-  }
-  for (const y of [y0, y1]) {
-    const ring = new THREE.Mesh(new THREE.RingGeometry(inner, outer, seg, 1, Math.PI, Math.PI), cutMat);
-    ring.rotation.x = y === y1 ? -Math.PI / 2 : Math.PI / 2;
-    ring.position.y = y;
-    g.add(ring);
-  }
-  return g;
-}
-
-function tag(object: THREE.Object3D, id: string) {
-  object.traverse((o) => {
-    o.userData.objectId = id;
+function disposeTree(root: THREE.Object3D) {
+  root.traverse((o) => {
+    if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) {
+      o.geometry.dispose();
+      const m = o.material;
+      (Array.isArray(m) ? m : [m]).forEach((x) => x.dispose());
+    }
   });
-  object.userData.objectId = id;
-  return object;
 }
 
 export function createEngineScene(
@@ -146,9 +64,17 @@ export function createEngineScene(
   onSelect: (id: string | null) => void,
 ): EngineController {
   const scene3d = spec.scene as Scene3D;
-  let behaviors = initialBehaviors;
-  let G = readGeometry(spec, behaviors);
-  const idOf = (type: string) => spec.objects.find((o) => o.type === type)?.id ?? type;
+  let G = readGeometry(spec, initialBehaviors);
+
+  // Resolve module implementations up front, so a spec without one fails
+  // here rather than after the model loads (RE-13).
+  const moduleFactories: { instance: VisualizationSpec["modules"][number]; factory: Module3DFactory }[] = [];
+  for (const m of spec.modules) {
+    const key = getModule(m.module.id, m.module.version)?.implementation["3d"];
+    const factory = key ? MODULES_3D[key] : undefined;
+    if (!factory) throw new Error(`No 3D implementation for ${m.module.id}@${m.module.version}`);
+    if (factory !== "signals") moduleFactories.push({ instance: m, factory });
+  }
 
   // ---------------------------------------------------------------- renderer
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
@@ -195,233 +121,55 @@ export function createEngineScene(
   const root = new THREE.Group();
   scene.add(root);
 
-  // ------------------------------------------------------------- materials
-  const M = {
-    casting: mat(C.casting),
-    inner: mat(C.inner),
-    cut: mat(C.cut, { roughness: 0.9 }),
-    piston: mat(C.piston, { metalness: 0.25, roughness: 0.55 }),
-    pistonTop: mat(C.pistonTop, { metalness: 0.2, roughness: 0.5 }),
-    dark: mat(0x2a2927),
-    rod: mat(C.rod, { metalness: 0.3, roughness: 0.5 }),
-    crank: mat(C.crank, { metalness: 0.25, roughness: 0.6 }),
-    crankCut: mat(C.crankCut, { roughness: 0.9 }),
-    steel: mat(C.steel, { metalness: 0.5, roughness: 0.4 }),
-    ceramic: mat(C.ceramic, { roughness: 0.6 }),
-  };
+  // --------------------------------------------------------------- engine
+  let parts: EngineParts | null = null;
+  let disposed = false;
+  let envTexture: THREE.Texture | null = null;
+  const legacyGas = new Map<string, THREE.Group>();
+  const modules: { id: string; impl: Module3D }[] = [];
 
-  const R = G.bore / 2;
-  const wall = 0.1;
-
-  // ------------------------------------------------------- cylinder + head
-  const cylinder = new THREE.Group();
-  cylinder.add(halfTube(R, R + wall, G.barrelBottom, G.headInner, M.casting, M.inner, M.cut));
-  // Cooling fins on the upper barrel.
-  const finTop = G.headInner;
-  for (let i = 0; i < G.fins; i++) {
-    const y = finTop - 0.08 - i * 0.085;
-    if (y < G.exhaustTop + 0.06) break;
-    cylinder.add(halfTube(R + wall, R + wall + 0.13, y - 0.018, y + 0.018, M.casting, M.casting, M.cut));
-  }
-  // Head: back half of a disc with a cut face.
-  const head = new THREE.Mesh(new THREE.CylinderGeometry(R + wall + 0.08, R + wall + 0.08, 0.16, 48, 1, false, Math.PI / 2, Math.PI), M.casting);
-  head.position.y = G.headInner + 0.08;
-  const headCut = new THREE.Mesh(new THREE.PlaneGeometry(2 * (R + wall + 0.08), 0.16), M.cut);
-  headCut.position.set(0, G.headInner + 0.08, 0.001);
-  cylinder.add(head, headCut);
-  root.add(tag(cylinder, idOf("cylinder")));
-
-  // ------------------------------------------------------------ spark plug
-  const plug = new THREE.Group();
-  const hex = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.09, 6), M.steel);
-  hex.position.y = G.headInner + 0.21;
-  const insulator = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.26, 20), M.ceramic);
-  insulator.position.y = G.headInner + 0.385;
-  const terminal = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.08, 12), M.steel);
-  terminal.position.y = G.headInner + 0.555;
-  const electrode = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.12, 8), M.steel);
-  electrode.position.y = G.headInner + 0.02;
-  plug.add(hex, insulator, terminal, electrode);
-  root.add(tag(plug, idOf("spark_plug")));
-
-  // ----------------------------------------------------------------- ports
-  const portDepth = 0.6;
-  const exhaustH = G.exhaustTop - G.crownBDC + 0.02;
-  const exhaust = new THREE.Group();
-  const duct = new THREE.Mesh(new THREE.BoxGeometry(portDepth, exhaustH + 0.12, 0.34), M.casting);
-  duct.position.set(R + wall + portDepth / 2, G.exhaustTop - exhaustH / 2, -0.04);
-  const ductCut = new THREE.Mesh(new THREE.PlaneGeometry(portDepth, exhaustH), M.dark);
-  ductCut.position.set(R + wall + portDepth / 2, G.exhaustTop - exhaustH / 2, 0.135);
-  const flange = new THREE.Mesh(new THREE.BoxGeometry(0.05, exhaustH + 0.34, 0.5), M.casting);
-  flange.position.set(R + wall + portDepth, G.exhaustTop - exhaustH / 2, -0.04);
-  const exhaustWindow = new THREE.Mesh(new THREE.BoxGeometry(wall + 0.04, exhaustH, 0.3), M.dark);
-  exhaustWindow.position.set(R + wall / 2, G.exhaustTop - exhaustH / 2, -0.04);
-  exhaust.add(duct, ductCut, flange, exhaustWindow);
-  root.add(tag(exhaust, idOf("exhaust_port")));
-
-  const transferH = G.transferTop - G.crownBDC + 0.02;
-  const transfer = new THREE.Group();
-  const passage = new THREE.Mesh(new THREE.BoxGeometry(0.16, G.transferTop - 0.1, 0.3), M.dark);
-  passage.position.set(-(R + wall + 0.1), (G.transferTop + 0.1) / 2, -0.05);
-  const passageWall = new THREE.Mesh(new THREE.BoxGeometry(0.06, G.transferTop - 0.1, 0.36), M.casting);
-  passageWall.position.set(-(R + wall + 0.21), (G.transferTop + 0.1) / 2, -0.05);
-  const tWindow = new THREE.Mesh(new THREE.BoxGeometry(wall + 0.04, transferH, 0.28), M.dark);
-  tWindow.position.set(-(R + wall / 2), G.transferTop - transferH / 2, -0.05);
-  transfer.add(passage, passageWall, tWindow);
-  root.add(tag(transfer, idOf("transfer_port")));
-
-  // ------------------------------------------------------------- crankcase
-  const caseR = 0.92;
-  const caseDepth = 0.46;
-  const crankcase = new THREE.Group();
-  const shellOuter = new THREE.Mesh(new THREE.CylinderGeometry(caseR + 0.08, caseR + 0.08, caseDepth, 48, 1, true), M.casting);
-  const shellInner = new THREE.Mesh(new THREE.CylinderGeometry(caseR, caseR, caseDepth, 48, 1, true), M.inner.clone());
-  (shellInner.material as THREE.Material).side = THREE.BackSide;
-  for (const m of [shellOuter, shellInner]) {
-    m.rotation.x = Math.PI / 2;
-    m.position.z = -caseDepth / 2;
-  }
-  const backPlate = new THREE.Mesh(new THREE.CircleGeometry(caseR + 0.08, 48), M.inner);
-  backPlate.position.z = -caseDepth;
-  const caseCut = new THREE.Mesh(new THREE.RingGeometry(caseR, caseR + 0.08, 48), M.cut);
-  caseCut.position.z = 0.001;
-  crankcase.add(shellOuter, shellInner, backPlate, caseCut);
-  root.add(tag(crankcase, idOf("crankcase")));
-
-  // ------------------------------------------------------ intake + reed valve
-  const reed = new THREE.Group();
-  const intake = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.26, 0.3), M.casting);
-  intake.position.set(-(caseR + 0.35), -0.35, -0.05);
-  intake.rotation.z = 0.35;
-  const intakeCut = new THREE.Mesh(new THREE.PlaneGeometry(0.58, 0.18), M.dark);
-  intakeCut.position.set(-(caseR + 0.35), -0.35, 0.106);
-  intakeCut.rotation.z = 0.35;
-  const intakeFlange = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.42, 0.42), M.casting);
-  intakeFlange.position.set(-(caseR + 0.64), -0.46, -0.05);
-  intakeFlange.rotation.z = 0.35;
-  const flapPivot = new THREE.Group();
-  flapPivot.position.set(-(caseR - 0.02), -0.27, 0);
-  const flap = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.22, 0.26), M.steel);
-  flap.position.y = -0.11;
-  flapPivot.add(flap);
-  reed.add(intake, intakeCut, intakeFlange, flapPivot);
-  root.add(tag(reed, idOf("reed_valve")));
-
-  // ----------------------------------------------------------- crankshaft
-  const crank = new THREE.Group();
-  const webGeo = new THREE.CylinderGeometry(G.webR, G.webR, 0.1, 48);
-  for (const z of [-0.17, 0.17]) {
-    const web = new THREE.Mesh(webGeo, M.crank);
-    web.rotation.x = Math.PI / 2;
-    web.position.z = z;
-    const counterweight = new THREE.Mesh(
-      new THREE.CylinderGeometry(G.webR * 1.08, G.webR * 1.08, 0.12, 32, 1, false, Math.PI / 2, Math.PI),
-      M.crankCut,
-    );
-    counterweight.rotation.x = Math.PI / 2;
-    counterweight.rotation.y = Math.PI / 2;
-    counterweight.position.z = z;
-    crank.add(web, counterweight);
-  }
-  const crankPin = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.34, 20), M.steel);
-  crankPin.rotation.x = Math.PI / 2;
-  crankPin.position.y = G.r;
-  const journal = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 1.4, 24), M.steel);
-  journal.rotation.x = Math.PI / 2;
-  journal.position.z = 0.2;
-  crank.add(crankPin, journal);
-  root.add(tag(crank, idOf("crankshaft")));
-
-  // --------------------------------------------------- connecting rod + piston
-  const rod = new THREE.Group();
-  const shank = new THREE.Mesh(new THREE.BoxGeometry(0.11, G.l, 0.08), M.rod);
-  shank.position.y = G.l / 2;
-  const bigEnd = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.04, 10, 28), M.rod);
-  const smallEnd = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.03, 10, 24), M.rod);
-  smallEnd.position.y = G.l;
-  rod.add(shank, bigEnd, smallEnd);
-  root.add(tag(rod, idOf("connecting_rod")));
-
-  const piston = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.97, R * 0.97, G.pistonH, 48), M.piston);
-  body.position.y = -G.pistonH / 2;
-  const crown = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.9, R * 0.97, 0.04, 48), M.pistonTop);
-  crown.position.y = 0.0;
-  piston.add(body, crown);
-  for (let i = 0; i < 3; i++) {
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(R * 0.972, 0.008, 6, 48), M.dark);
-    ring.rotation.x = Math.PI / 2;
-    ring.position.y = -0.07 - i * 0.055;
-    piston.add(ring);
-  }
-  const pinHole = new THREE.Mesh(new THREE.CircleGeometry(0.075, 24), M.dark);
-  pinHole.position.set(0, -G.pinToCrown, R * 0.975);
-  const pinBoss = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.015, 8, 24), M.pistonTop);
-  pinBoss.position.copy(pinHole.position);
-  piston.add(pinHole, pinBoss);
-  root.add(tag(piston, idOf("piston")));
-
-  // ------------------------------------------------------------------- gas
-  const gasMat = (color: number, emissive = 0) =>
-    new THREE.MeshStandardMaterial({ color, emissive, emissiveIntensity: emissive ? 0.6 : 0, transparent: true, opacity: 0.78, roughness: 1, depthWrite: false });
-  const gas = new Map<string, THREE.Object3D>();
-  const above = (color: number, emissive = 0) => {
-    // Unit-height half column above the piston; scaled every frame.
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.96, R * 0.96, 1, 40, 1, false, Math.PI / 2, Math.PI), gasMat(color, emissive));
-    return m;
-  };
-  for (const o of spec.objects.filter((x) => x.type === "gas")) {
-    const phase = (o.properties as { phase: string }).phase;
-    let g: THREE.Object3D;
-    if (phase === "intake") {
-      const m = new THREE.Mesh(new THREE.CircleGeometry(caseR - 0.02, 48), gasMat(C.intake));
-      m.position.z = -caseDepth + 0.01;
-      g = m;
-    } else if (phase === "combustion") {
-      g = above(C.combustion, C.combustionCore);
-    } else if (phase === "exhaust") {
-      const grp = new THREE.Group();
-      grp.add(above(C.exhaust));
-      const plume = new THREE.Mesh(new THREE.BoxGeometry(portDepth, exhaustH * 0.8, 0.2), gasMat(C.exhaust));
-      plume.position.set(R + wall + portDepth / 2, G.exhaustTop - exhaustH / 2, -0.04);
-      plume.userData.fixed = true;
-      grp.add(plume);
-      g = grp;
-    } else if (phase === "transfer") {
-      const grp = new THREE.Group();
-      grp.add(above(C.intake));
-      const flow = new THREE.Mesh(new THREE.BoxGeometry(0.12, G.transferTop - 0.1, 0.22), gasMat(C.intake));
-      flow.position.set(-(R + wall + 0.1), (G.transferTop + 0.1) / 2, -0.05);
-      flow.userData.fixed = true;
-      grp.add(flow);
-      g = grp;
-    } else {
-      g = above(C.intake);
+  /** Attaches gas, modules and picking to the built parts. */
+  const attach = (built: EngineParts) => {
+    parts = built;
+    // Template 1.0: gas is described by objects that learning stages reveal.
+    for (const o of spec.objects.filter((x) => x.type === "gas")) {
+      const phase = (o.properties as { phase: GasPhase }).phase;
+      const g = buildGasRegions(built.iface, [phase]).get(phase)!;
+      root.add(g);
+      legacyGas.set(o.id, g);
     }
-    g.visible = false;
-    root.add(g);
-    gas.set(o.id, g);
-  }
+    // Template 1.1+: each module's trusted 3D implementation.
+    for (const { instance, factory } of moduleFactories) {
+      const impl = factory({ instance, spec, ctx: built.iface });
+      root.add(impl.object);
+      modules.push({ id: instance.id, impl });
+    }
+    rebuildOutline();
+  };
+
+  /**
+   * The model's metals need something to reflect: without an environment,
+   * metallic surfaces render near-black under direct lights alone.
+   */
+  const useEnvironment = () => {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const room = new RoomEnvironment();
+    envTexture = pmrem.fromScene(room, 0.04).texture;
+    room.dispose();
+    pmrem.dispose();
+    scene.environment = envTexture;
+    scene.environmentIntensity = 0.55;
+  };
 
   // -------------------------------------------------------------- outline
   const outline = new THREE.Group();
   scene.add(outline);
   const outlineMat = new THREE.LineBasicMaterial({ color: C.signal });
-  const partGroups = new Map<string, THREE.Object3D>([
-    [idOf("cylinder"), cylinder],
-    [idOf("spark_plug"), plug],
-    [idOf("exhaust_port"), exhaust],
-    [idOf("transfer_port"), transfer],
-    [idOf("crankcase"), crankcase],
-    [idOf("reed_valve"), reed],
-    [idOf("crankshaft"), crank],
-    [idOf("connecting_rod"), rod],
-    [idOf("piston"), piston],
-  ]);
   let selected: string | null = null;
   const rebuildOutline = () => {
+    outline.children.forEach((c) => (c as THREE.LineSegments).geometry.dispose());
     outline.clear();
-    const group = selected ? partGroups.get(selected) : undefined;
+    const group = selected ? parts?.groups.get(selected) : undefined;
     if (!group) return;
     group.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
@@ -449,45 +197,20 @@ export function createEngineScene(
     return { label, line, dot, text };
   });
 
-  const anchorPoint = (label: Label): THREE.Vector3 => {
-    const target = spec.objects.find((o) => o.id === label.target);
-    const v = new THREE.Vector3();
-    switch (target?.type) {
-      case "spark_plug":
-        return v.set(0, G.headInner + 0.5, 0);
-      case "cylinder":
-        return label.anchor === "chamber" ? v.set(0.25, G.headInner - 0.06, -0.2) : v.set(-(R + wall + 0.22), G.headInner - 0.35, 0);
-      case "piston":
-        return piston.localToWorld(v.set(-R * 0.97, -0.12, 0.05));
-      case "exhaust_port":
-        return v.set(R + wall + portDepth * 0.7, G.exhaustTop - exhaustH / 2, 0.13);
-      case "transfer_port":
-        return v.set(-(R + wall + 0.1), G.transferTop * 0.55, 0.1);
-      case "connecting_rod":
-        return rod.localToWorld(v.set(0, G.l * 0.45, 0.04));
-      case "reed_valve":
-        return v.set(-(caseR + 0.4), -0.3, 0.1);
-      case "crankshaft":
-        return label.anchor === "main_journal"
-          ? v.set(0, 0, 0.88)
-          : crank.localToWorld(v.set(0, -G.webR * 0.8, 0.24));
-      case "crankcase":
-        return v.set(-caseR, 0.1, 0);
-      default:
-        return v.set(0, 0, 0);
-    }
-  };
+  const objectsById = new Map(spec.objects.map((o) => [o.id, o]));
 
   // ------------------------------------------------------------ interaction
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
-  const pickables: THREE.Object3D[] = [...partGroups.values()];
   let down: { x: number; y: number } | null = null;
   const pick = (e: PointerEvent): string | null => {
+    if (!parts) return null;
     const rect = renderer.domElement.getBoundingClientRect();
     pointer.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
     raycaster.setFromCamera(pointer, camera);
-    const hit = raycaster.intersectObjects(pickables, true).find((h) => h.object.userData.objectId);
+    const hit = raycaster
+      .intersectObjects([...parts.groups.values()], true)
+      .find((h) => h.object.visible && h.object.userData.objectId);
     return (hit?.object.userData.objectId as string | undefined) ?? null;
   };
   const onDown = (e: PointerEvent) => (down = { x: e.clientX, y: e.clientY });
@@ -532,33 +255,25 @@ export function createEngineScene(
     frame = requestAnimationFrame(render);
     controls.update();
 
-    const phase = getPhase();
-    const theta = crankAngleAt(phase, { revolutionsPerCycle: G.revolutions, startAngleDeg: G.startAngle });
-    root.scale.x = G.ccw ? -1 : 1;
+    if (parts) {
+      const signals = G.train.signalsAt(getPhase());
+      const theta = signals.crank_angle_deg;
+      root.scale.x = G.ccw ? -1 : 1;
 
-    // Crank turns clockwise seen from the front: pin at (r sin θ, r cos θ).
-    crank.rotation.z = -deg(theta);
-    const pinY = pinHeight(theta, G.r, G.l);
-    piston.position.y = pinY + G.pinToCrown;
-    const phi = rodAngle(theta, G.r, G.l);
-    rod.position.set(G.r * Math.sin(deg(theta)), G.r * Math.cos(deg(theta)), 0.02);
-    rod.rotation.z = phi;
+      // Crank turns clockwise seen from the front: pin at (r sin θ, r cos θ).
+      parts.crank.rotation.z = -deg(theta);
+      parts.piston.position.y = signals.pin_height + parts.pistonOffset;
+      parts.rod.position.set(G.r * Math.sin(deg(theta)), G.r * Math.cos(deg(theta)), parts.rodZ);
+      parts.rod.rotation.z = signals.rod_angle_rad;
+      parts.animate?.(theta);
 
-    // Reed valve opens while the piston rises (crankcase pressure falls).
-    const rising = theta > 180 ? Math.sin(deg(theta - 180)) : 0;
-    flapPivot.rotation.z = -0.6 * Math.max(rising, 0);
-
-    // Gas columns fill the space between the crown and the head.
-    const crownY = piston.position.y;
-    for (const [id, g] of gas) {
-      g.visible = state.visible.get(id) === true;
-      if (!g.visible) continue;
-      g.traverse((o) => {
-        if (!(o instanceof THREE.Mesh) || o.userData.fixed || o.geometry.type !== "CylinderGeometry") return;
-        const h = Math.max(G.headInner - crownY, 0.01);
-        o.scale.y = h;
-        o.position.y = crownY + h / 2;
-      });
+      // Gas columns fill the space between the crown and the head.
+      const crownY = signals.pin_height + G.pinToCrown;
+      for (const [id, g] of legacyGas) {
+        g.visible = state.visible.get(id) === true;
+        if (g.visible) fitColumns(g, crownY, G.headInner);
+      }
+      for (const { id, impl } of modules) impl.update({ signals, crownY, visible: state.visible.get(id) !== false });
     }
 
     for (const child of outline.children) {
@@ -574,13 +289,14 @@ export function createEngineScene(
 
   const updateLabels = () => {
     const placed: { node: LabelNode; x: number; y: number; ax: number; ay: number; left: boolean }[] = [];
+    root.updateMatrixWorld();
     for (const node of labelNodes) {
-      const target = spec.objects.find((o) => o.id === node.label.target);
-      const show = state.labelsVisible && !!target && state.visible.get(target.id) !== false;
+      const target = objectsById.get(node.label.target);
+      // Labels wait for the parts: there is nothing to point at before.
+      const show = !!parts && state.labelsVisible && !!target && state.visible.get(target.id) !== false;
       for (const el of [node.line, node.dot, node.text]) el.style.display = show ? "" : "none";
-      if (!show) continue;
-      root.updateMatrixWorld();
-      v3.copy(anchorPoint(node.label)).applyMatrix4(root.matrixWorld).project(camera);
+      if (!show || !parts || !target) continue;
+      v3.copy(parts.anchorPoint(node.label, target.type, v3)).applyMatrix4(root.matrixWorld).project(camera);
       const ax = (v3.x * 0.5 + 0.5) * width;
       const ay = (-v3.y * 0.5 + 0.5) * height;
       const left = node.label.side === "left" || (node.label.side === "auto" && ax < width / 2);
@@ -599,8 +315,8 @@ export function createEngineScene(
       }
     }
     for (const p of placed) {
-      const selected = state.selectedId === p.node.label.target;
-      const color = selected ? "var(--color-signal-base)" : "var(--color-on-depth-primary)";
+      const isSelected = state.selectedId === p.node.label.target;
+      const color = isSelected ? "var(--color-signal-base)" : "var(--color-on-depth-primary)";
       const x = p.left ? colLeft : colRight;
       const gap = 8;
       p.node.text.setAttribute("x", String(x));
@@ -610,12 +326,31 @@ export function createEngineScene(
       p.node.text.setAttribute("fill", color);
       const sx = p.left ? x + gap : x - gap;
       p.node.line.setAttribute("points", `${sx},${p.y} ${p.ax},${p.ay}`);
-      p.node.line.setAttribute("stroke", selected ? "var(--color-signal-base)" : "var(--color-on-depth-secondary)");
+      p.node.line.setAttribute("stroke", isSelected ? "var(--color-signal-base)" : "var(--color-on-depth-secondary)");
       p.node.dot.setAttribute("cx", String(p.ax));
       p.node.dot.setAttribute("cy", String(p.ay));
       p.node.dot.setAttribute("fill", color);
     }
   };
+
+  // Build last: the procedural path attaches synchronously and needs the
+  // outline, labels and picking above.
+  if (modelFits(G)) {
+    loadEngineModel()
+      .then((model) => {
+        if (disposed) return disposeTree(model);
+        const built = buildModelEngine(spec, G, root, model);
+        useEnvironment();
+        attach(built);
+      })
+      .catch((err: unknown) => {
+        if (disposed) return;
+        console.warn("Engine model unavailable; using procedural parts.", err);
+        attach(buildProceduralEngine(spec, G, root));
+      });
+  } else {
+    attach(buildProceduralEngine(spec, G, root));
+  }
 
   render();
 
@@ -629,8 +364,7 @@ export function createEngineScene(
       }
     },
     setBehaviors(next) {
-      behaviors = next;
-      G = readGeometry(spec, behaviors);
+      G = readGeometry(spec, next);
     },
     command(kind) {
       if (kind === "reset") {
@@ -645,19 +379,15 @@ export function createEngineScene(
       controls.update();
     },
     dispose() {
+      disposed = true;
       cancelAnimationFrame(frame);
       ro.disconnect();
       controls.dispose();
       renderer.domElement.removeEventListener("pointerdown", onDown);
       renderer.domElement.removeEventListener("pointerup", onUp);
       renderer.domElement.removeEventListener("pointermove", onMove);
-      scene.traverse((o) => {
-        if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) {
-          o.geometry.dispose();
-          const m = o.material;
-          (Array.isArray(m) ? m : [m]).forEach((x) => x.dispose());
-        }
-      });
+      disposeTree(scene);
+      envTexture?.dispose();
       renderer.dispose();
       renderer.domElement.remove();
       overlay.replaceChildren();
@@ -665,12 +395,22 @@ export function createEngineScene(
   };
 }
 
-/** True when a WebGL context can be created (canvas state §13). */
+let webgl: boolean | undefined;
+
+/**
+ * True when a WebGL context can be created (canvas state §13). Probed once
+ * per page, and the probe's context is released at once: browsers cap live
+ * contexts, and the renderer may mount many times.
+ */
 export function webglAvailable(): boolean {
+  if (webgl !== undefined) return webgl;
   try {
     const canvas = document.createElement("canvas");
-    return !!(canvas.getContext("webgl2") || canvas.getContext("webgl"));
+    const gl = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    webgl = !!gl;
   } catch {
-    return false;
+    webgl = false;
   }
+  return webgl;
 }

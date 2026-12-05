@@ -5,7 +5,7 @@ import type { VisualizationSpecInput } from "@/modules/visualization/specificati
  * (PRD §9.2). Content follows the viewer design (Figma 43:25987).
  */
 export const electricFieldExample: VisualizationSpecInput = {
-  schema_version: "1.0",
+  schema_version: "1.1",
   id: "example-electric-field",
   title: "Electric field around charges",
   concept_id: "electric-field",
@@ -164,6 +164,15 @@ export const electricFieldExample: VisualizationSpecInput = {
       playback: { mode: "loop", start: 0, end: 1 },
       parameters: { arrangement: "dipole" },
       focus: ["field-lines"],
+    },
+  ],
+  request_coverage: [
+    {
+      request: "the field around a positive and a negative charge",
+      essential: true,
+      status: "provided",
+      capabilities: ["field.lines", "field.arrangements", "field.direction"],
+      provided_by: ["electric-field"],
     },
   ],
   assumptions: [

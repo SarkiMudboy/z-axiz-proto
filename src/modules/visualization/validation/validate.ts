@@ -1,14 +1,19 @@
 /**
  * Validates a Visualization Specification before it is stored or rendered
- * (PRD §7.5, VA-01 to VA-05, VA-07). Never pass an unvalidated spec to a
- * renderer.
+ * (PRD §7.5, VA-01 to VA-13). Never pass an unvalidated spec to a renderer.
  *
  * Order: version → schema → template → unique IDs → references → component
- * properties and parameter ranges → template rules. Later stages only run if
- * earlier ones pass, so issues stay meaningful.
+ * properties and parameter ranges → modules, bindings, dependencies,
+ * coverage and fidelity → template and module rules. Later stages only run
+ * if earlier ones pass, so issues stay meaningful.
+ *
+ * The returned spec has each module's configuration defaults applied, so
+ * renderers read complete, typed configuration.
  */
 import type { z } from "zod";
 import { getTemplate } from "@/modules/templates/registry";
+import { moduleRegistry, type ModuleLookup } from "@/modules/viz-modules/registry";
+import { checkCoverage, checkFidelity, checkModules, moduleRules } from "./modules";
 import type { TemplateDefinition, ValidationIssue } from "@/modules/templates/types";
 import {
   Behavior,
@@ -28,7 +33,15 @@ const fromZod = (error: z.ZodError, prefix = ""): ValidationIssue[] =>
     code: "schema",
   }));
 
-export function validateSpecification(input: unknown): ValidationResult {
+/** Registries the validator reads. Tests inject fixtures; the app uses the defaults. */
+export type ValidationRegistries = {
+  getTemplate: (id: string, version: string) => TemplateDefinition | undefined;
+  modules: ModuleLookup;
+};
+
+const DEFAULT_REGISTRIES: ValidationRegistries = { getTemplate, modules: moduleRegistry };
+
+export function validateSpecification(input: unknown, registries: ValidationRegistries = DEFAULT_REGISTRIES): ValidationResult {
   // 1. Version (PRD §10.5): reject unsupported versions gracefully.
   const version = (input as { schema_version?: unknown } | null)?.schema_version;
   if (typeof version === "string") {
@@ -47,7 +60,7 @@ export function validateSpecification(input: unknown): ValidationResult {
   const spec = parsed.data;
 
   // 3. Template (TP-02, TP-03).
-  const template = getTemplate(spec.template.id, spec.template.version);
+  const template = registries.getTemplate(spec.template.id, spec.template.version);
   if (!template) {
     return {
       ok: false,
@@ -73,6 +86,7 @@ export function validateSpecification(input: unknown): ValidationResult {
     else seen.set(id, path);
   };
   spec.objects.forEach((o, i) => register(o.id, `objects.${i}`));
+  spec.modules.forEach((m, i) => register(m.id, `modules.${i}`));
   spec.relationships.forEach((r, i) => register(r.id, `relationships.${i}`));
   spec.behaviors.forEach((b, i) => register(b.id, `behaviors.${i}`));
   spec.animations.forEach((a, i) => register(a.id, `animations.${i}`));
@@ -88,6 +102,7 @@ export function validateSpecification(input: unknown): ValidationResult {
   const stages = new Set(spec.learning_stages.map((s) => s.id));
   const params = new Map(spec.interactions.parameters.map((p) => [p.id, p]));
   const assets = new Set(spec.assets.map((a) => a.id));
+  const modules = new Set(spec.modules.map((m) => m.id));
   const ref = (ok: boolean, path: string, message: string) => {
     if (!ok) issues.push({ path, code: "reference", message });
   };
@@ -153,7 +168,9 @@ export function validateSpecification(input: unknown): ValidationResult {
   });
 
   spec.animations.forEach((a, i) => {
-    a.behavior_ids.forEach((id, j) => ref(behaviors.has(id), `animations.${i}.behavior_ids.${j}`, `Unknown behaviour "${id}".`));
+    a.behavior_ids.forEach((id, j) =>
+      ref(behaviors.has(id) || modules.has(id), `animations.${i}.behavior_ids.${j}`, `Unknown behaviour or module "${id}".`),
+    );
     if (a.duration.kind === "behavior_period") {
       ref(
         behaviors.get(a.duration.behavior_id)?.type === "harmonic_motion",
@@ -211,7 +228,9 @@ export function validateSpecification(input: unknown): ValidationResult {
       issues.push({ path: `${path}.playback`, code: "range", message: "A stage's start must be before its end." });
     }
     s.focus.forEach((id, j) => ref(objects.has(id), `${path}.focus.${j}`, `Unknown object "${id}".`));
-    Object.keys(s.visibility).forEach((id) => ref(objects.has(id), `${path}.visibility.${id}`, `Unknown object "${id}".`));
+    Object.keys(s.visibility).forEach((id) =>
+      ref(objects.has(id) || modules.has(id), `${path}.visibility.${id}`, `Unknown object or module "${id}".`),
+    );
     Object.entries(s.parameters).forEach(([id, value]) => {
       const p = params.get(id);
       ref(!!p, `${path}.parameters.${id}`, `Unknown parameter "${id}".`);
@@ -242,9 +261,19 @@ export function validateSpecification(input: unknown): ValidationResult {
 
   if (issues.length) return { ok: false, issues };
 
-  // 6. Concept rules (VA-05).
-  const ruleIssues = template.rules?.(spec) ?? [];
+  // 6. Modules, bindings, dependencies (VA-08..VA-12), coverage (VA-13), fidelity (§21.8).
+  const resolved = checkModules(spec, template, registries.modules, issues);
+  checkCoverage(spec, template, resolved, issues);
+  checkFidelity(spec, template, resolved, issues);
+  if (issues.length) return { ok: false, issues };
+
+  // 7. Concept and module rules (VA-05).
+  const ruleIssues = [...(template.rules?.(spec) ?? []), ...moduleRules(spec, resolved)];
   if (ruleIssues.length) return { ok: false, issues: ruleIssues };
 
-  return { ok: true, spec, template };
+  const withDefaults: Spec = {
+    ...spec,
+    modules: spec.modules.map((m, i) => ({ ...m, config: resolved.find((r) => r.index === i)!.config as Spec["modules"][number]["config"] })),
+  };
+  return { ok: true, spec: withDefaults, template };
 }

@@ -16,7 +16,12 @@ const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
 export const anthropicProvider: AiProvider = {
   id: "anthropic",
   async generate(model: string, args: GenerateArgs): Promise<GenerateResult> {
+    // Stable prefix first, cache-marked, so repeated requests read it from
+    // the prompt cache (lower time to first token). Volatile parts follow.
     const content: Anthropic.ContentBlockParam[] = [];
+    if (args.cacheablePrefix) {
+      content.push({ type: "text", text: args.cacheablePrefix, cache_control: { type: "ephemeral" } });
+    }
     if (args.image) {
       content.push({
         type: "image",
@@ -32,8 +37,9 @@ export const anthropicProvider: AiProvider = {
     const response = await client.messages.create({
       model,
       max_tokens: args.maxOutputTokens ?? 16000,
-      system: args.system,
+      system: [{ type: "text", text: args.system, cache_control: { type: "ephemeral" } }],
       thinking: { type: "adaptive" },
+      ...(args.effort ? { output_config: { effort: args.effort } } : {}),
       messages: [{ role: "user", content }],
     });
 

@@ -14,20 +14,26 @@ const EnvSchema = z.object({
   DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
 
   // AI providers (PRD §11.6). The provider for each model is inferred from its
-  // id: `claude-*` → Anthropic, `gemini-*` → Gemini. Supply the key(s) for
-  // whichever providers your configured models use.
+  // id: `claude-*` → Anthropic, `gemini-*` → Gemini, `gpt-*` / `o*` →
+  // OpenAI. Supply the key(s) for whichever providers your configured models use.
   ANTHROPIC_API_KEY: z.string().optional(),
   GEMINI_API_KEY: z.string().optional(),
+  OPENAI_API_KEY: z.string().optional(),
 
-  // Per-stage model routing (understand → match → generate). Each stage picks
-  // its own model; an optional fallback model is tried if the primary errors.
-  // Leave a fallback blank to disable it for that stage.
+  // Per-stage model routing (understand → generate). "understand" analyses the
+  // input, selects the template and maps requested features onto capabilities
+  // in one call. Each stage picks its own model; an optional fallback model is
+  // tried if the primary errors. Leave a fallback blank to disable it.
   AI_UNDERSTAND_MODEL: z.string().default("gemini-2.5-flash"),
   AI_UNDERSTAND_FALLBACK_MODEL: z.string().default("claude-opus-4-8"),
-  AI_MATCH_MODEL: z.string().default("gemini-2.5-flash"),
-  AI_MATCH_FALLBACK_MODEL: z.string().default("claude-opus-4-8"),
   AI_GENERATE_MODEL: z.string().default("claude-opus-4-8"),
   AI_GENERATE_FALLBACK_MODEL: z.string().default("gemini-2.5-pro"),
+  // Optional reasoning effort for the generate step (Claude, and OpenAI
+  // reasoning models; non-reasoning OpenAI models reject it). Unset
+  // keeps the model's default. Lower effort cuts thinking time, and so the
+  // wait, but measure quality before lowering it.
+  // An empty value (`AI_GENERATE_EFFORT=`) means unset.
+  AI_GENERATE_EFFORT: z.preprocess((v) => (v === "" ? undefined : v), z.enum(["low", "medium", "high"]).optional()),
 
   STORAGE_ENDPOINT: z.url(),
   STORAGE_REGION: z.string().default("auto"),

@@ -20,7 +20,13 @@ import {
 } from "@/server/repositories/uploads";
 
 export type VerifyOutcome =
-  | { ok: true; result: VerificationResult }
+  | {
+      ok: true;
+      result: VerificationResult;
+      /** The verified bytes, so callers need not download the object again. */
+      bytes: Buffer;
+      filename: string;
+    }
   | { ok: false; reason: string };
 
 /** sharp's format names → the MIME types we accept. */
@@ -68,7 +74,7 @@ export async function verifyUpload(uploadId: string): Promise<VerifyOutcome> {
 
   const result: VerificationResult = { byteSize: bytes.byteLength, detectedType: mime, width, height };
   await markUploadVerified(uploadId, result);
-  return { ok: true, result };
+  return { ok: true, result, bytes, filename: upload.filename };
 }
 
 async function reject(uploadId: string, objectKey: string): Promise<void> {

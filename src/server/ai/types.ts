@@ -12,12 +12,20 @@ export type AiImage = {
 };
 
 export type GenerateArgs = {
-  /** System instruction / persona. */
+  /** System instruction / persona. Keep it byte-stable so it can be cached. */
   system: string;
-  /** The user prompt. Should instruct the model to emit a single JSON object. */
+  /**
+   * Context that is identical across requests (catalogues, template context,
+   * examples). Sent before the image and the prompt and marked cacheable, so
+   * providers can serve it from their prompt cache instead of re-reading it.
+   */
+  cacheablePrefix?: string;
+  /** The per-request part. Should instruct the model to emit a single JSON object. */
   prompt: string;
   image?: AiImage;
   maxOutputTokens?: number;
+  /** Optional reasoning effort, where the provider supports it. */
+  effort?: "low" | "medium" | "high";
 };
 
 export type GenerateResult = {
@@ -27,7 +35,7 @@ export type GenerateResult = {
   raw: string;
 };
 
-export type ProviderId = "anthropic" | "gemini";
+export type ProviderId = "anthropic" | "gemini" | "openai";
 
 export interface AiProvider {
   readonly id: ProviderId;

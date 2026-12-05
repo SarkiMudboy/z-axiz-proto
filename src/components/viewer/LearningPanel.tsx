@@ -4,6 +4,8 @@ import { Icon } from "@/components/ui/Icon";
 import { pendulumPeriod } from "@/modules/visualization/behaviours/pendulum";
 import type { ParameterValues } from "@/modules/visualization/engine/runtime";
 import type { Behavior, VisualizationSpec, VisualObject } from "@/modules/visualization/specification/schema";
+import { fidelityCopy } from "@/modules/viz-modules/fidelity";
+import { effectiveAssumptions } from "@/modules/viz-modules/runtime";
 import { cn } from "@/lib/utils/cn";
 import { DepthSegmented, Slider } from "./controls";
 
@@ -156,11 +158,35 @@ export function AdjustSection({
   );
 }
 
-/** Collapsible assumptions and limitations (PRD §6.3.8). */
+/** Requests not shown, or only partly shown (PRD §6.3.9, RE-14). */
+export function CoverageSection({ spec }: { spec: VisualizationSpec }) {
+  const titleId = useId();
+  const gaps = spec.request_coverage.filter((c) => c.status !== "provided");
+  if (!gaps.length) return null;
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-3">
+      <h2 id={titleId} className="type-label-m text-on-depth-muted">
+        Your request
+      </h2>
+      <ul className="flex flex-col gap-2.5">
+        {gaps.map((c) => (
+          <li key={c.request} className="type-body-s flex flex-col gap-0.5">
+            <span className="text-on-depth-primary">
+              {c.status === "partial" ? "Partly shown" : "Not shown"}: {c.request}
+            </span>
+            {c.explanation && <span className="text-on-depth-secondary">{c.explanation}</span>}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Collapsible assumptions, limitations and fidelity (PRD §6.3.8, RE-15). */
 export function AssumptionsSection({ spec }: { spec: VisualizationSpec }) {
   const [open, setOpen] = useState(false);
   const id = useId();
-  const items = [...spec.assumptions, ...spec.limitations];
+  const items = [fidelityCopy(spec.metadata.fidelity.level).description, ...effectiveAssumptions(spec), ...spec.limitations];
   if (!items.length) return null;
   return (
     <section>

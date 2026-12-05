@@ -17,6 +17,11 @@ export async function GET(_request: Request, ctx: { params: Promise<{ id: string
     status: generation.status,
     stage: generation.stage,
     ...(generation.failureCategory ? { failure_category: generation.failureCategory } : {}),
+    // Student-facing by construction (written by capability planning); other
+    // failure details may be internal and are never returned.
+    ...(generation.failureCategory === "unsupported_capability" && generation.failureDetail
+      ? { failure_detail: generation.failureDetail }
+      : {}),
     ...(generation.visualizationId ? { visualization_id: generation.visualizationId } : {}),
   });
 }

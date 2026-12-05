@@ -94,7 +94,12 @@ export function StatusPanel({
 
       {status.status === "failed" ? (
         <div className="flex flex-col gap-3">
-          {status.failureCategory === "unsupported" ? (
+          {status.failureCategory === "unsupported_capability" ? (
+            <Notice type="warning" role="alert">
+              {status.failureDetail ?? "This visualization can’t show what you asked for yet."} Try
+              asking for something else about this topic.
+            </Notice>
+          ) : status.failureCategory === "unsupported" ? (
             <Notice type="warning" role="alert">
               We couldn’t confidently create a visualization for this input yet. Try adding more
               context or choosing a supported topic.
@@ -136,7 +141,7 @@ export function StatusPanel({
             Open visualization
           </Button>
         )}
-        {status.status === "failed" && status.failureCategory === "unsupported" && (
+        {status.status === "failed" && status.failureCategory !== "error" && (
           <>
             <Button variant="secondary" onClick={onAddContext}>
               Add context
@@ -146,7 +151,7 @@ export function StatusPanel({
             </Button>
           </>
         )}
-        {status.status === "failed" && status.failureCategory !== "unsupported" && (
+        {status.status === "failed" && (status.failureCategory ?? "error") === "error" && (
           <>
             <Button size="L" onClick={onRetry}>
               Try again

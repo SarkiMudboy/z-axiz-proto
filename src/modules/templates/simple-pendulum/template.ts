@@ -13,6 +13,10 @@ export const simplePendulumTemplate: TemplateDefinition = {
   subject: "Mechanics",
   concepts: ["simple-pendulum"],
   renderers: ["2d"],
+  capabilities: {
+    core: ["structure.parts", "process.stages", "motion.pendulum", "readout.period", "control.pendulum_parameters"],
+  },
+  fidelity: "educational",
   components: {
     pivot: { name: "Pivot", properties: z.object({ position: Vec2 }).strict(), min: 1, max: 1 },
     arm: { name: "Arm", properties: z.object({}).strict(), min: 1, max: 1 },

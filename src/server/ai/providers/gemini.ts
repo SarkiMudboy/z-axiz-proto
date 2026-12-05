@@ -16,9 +16,12 @@ const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
 export const geminiProvider: AiProvider = {
   id: "gemini",
   async generate(model: string, args: GenerateArgs): Promise<GenerateResult> {
-    const parts = args.image
-      ? [createPartFromBase64(args.image.dataBase64, args.image.mediaType), args.prompt]
-      : [args.prompt];
+    // Stable prefix first: Gemini 2.5 caches repeated prompt prefixes implicitly.
+    const parts = [
+      ...(args.cacheablePrefix ? [args.cacheablePrefix] : []),
+      ...(args.image ? [createPartFromBase64(args.image.dataBase64, args.image.mediaType)] : []),
+      args.prompt,
+    ];
 
     const response = await ai.models.generateContent({
       model,

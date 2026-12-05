@@ -17,6 +17,8 @@ export async function generateValidated<T>(
   if (parsed.success) return parsed.data;
 
   const issues = parsed.error.issues.map((i) => `- ${i.path.join(".") || "(root)"}: ${i.message}`).join("\n");
+  // Each correction is a full extra model call: log why, so prompts can be fixed.
+  console.warn(`AI step "${step}" output failed validation; retrying once:\n${issues}`);
   const retry = await runAiStep(step, {
     ...args,
     prompt: `${args.prompt}

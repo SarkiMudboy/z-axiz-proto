@@ -33,7 +33,7 @@ import { cn } from "@/lib/utils/cn";
 import { AppBar } from "./AppBar";
 import { CanvasState } from "./CanvasState";
 import { CameraControls, RendererNotice } from "./controls";
-import { AdjustSection, AssumptionsSection, SelectedSection, StageNav, StageSection } from "./LearningPanel";
+import { AdjustSection, AssumptionsSection, CoverageSection, SelectedSection, StageNav, StageSection } from "./LearningPanel";
 import { PartsList, SourceBlock } from "./PartsList";
 import { PlaybackBar } from "./PlaybackBar";
 import { ShortcutsHelp } from "./ShortcutsHelp";
@@ -182,6 +182,10 @@ export function VisualizationViewer({ spec, templateVersion }: { spec: Visualiza
   const showRendererNotice =
     !noticeDismissed && !!choice?.reason && choice.requested !== "auto" && choice.requested !== spec.renderer;
   const limitation = spec.limitations[0];
+  // Requests not shown (RE-14). The learning panel keeps the full list after dismissal.
+  const gaps = spec.request_coverage.filter((c) => c.status !== "provided");
+  const [coverageDismissed, setCoverageDismissed] = useState(false);
+  const showCoverageNotice = !coverageDismissed && gaps.length > 0;
 
   return (
     <div
@@ -237,9 +241,16 @@ export function VisualizationViewer({ spec, templateVersion }: { spec: Visualiza
           {spec.renderer === "3d" ? <EngineRenderer {...rendererProps} /> : <SvgRenderer {...rendererProps} />}
         </RendererBoundary>
 
-        {showRendererNotice && (
-          <div className="absolute top-3 left-1/2 w-[min(520px,calc(100%-24px))] -translate-x-1/2 md:top-5">
-            <RendererNotice onDismiss={() => setNoticeDismissed(true)}>{choice!.reason}</RendererNotice>
+        {(showRendererNotice || showCoverageNotice) && (
+          <div className="absolute top-3 left-1/2 flex w-[min(520px,calc(100%-24px))] -translate-x-1/2 flex-col gap-2 md:top-5">
+            {showRendererNotice && <RendererNotice onDismiss={() => setNoticeDismissed(true)}>{choice!.reason}</RendererNotice>}
+            {showCoverageNotice && (
+              <RendererNotice onDismiss={() => setCoverageDismissed(true)}>
+                {gaps.length === 1
+                  ? `${gaps[0].status === "partial" ? "Partly shown" : "Not shown"}: ${gaps[0].request}. ${gaps[0].explanation ?? ""}`
+                  : `Not fully shown: ${gaps.map((g) => g.request).join(", ")}. See “Your request” for details.`}
+              </RendererNotice>
+            )}
           </div>
         )}
         <div className="absolute bottom-3 left-3 md:bottom-5 md:left-5">
@@ -282,6 +293,12 @@ export function VisualizationViewer({ spec, templateVersion }: { spec: Visualiza
             <AdjustSection spec={spec} values={values} behaviors={behaviors} onValue={(id, v) => setValues((x) => ({ ...x, [id]: v }))} />
           </>
         )}
+        {gaps.length > 0 && (
+          <>
+            <hr className="border-depth-line" />
+            <CoverageSection spec={spec} />
+          </>
+        )}
         <hr className="border-depth-line" />
         <AssumptionsSection spec={spec} />
       </aside>
@@ -316,6 +333,7 @@ export function VisualizationViewer({ spec, templateVersion }: { spec: Visualiza
             <StageSection spec={spec} stageIndex={stageIndex} onStage={goToStage} showNav={false} />
             <AdjustSection spec={spec} values={values} behaviors={behaviors} onValue={(id, v) => setValues((x) => ({ ...x, [id]: v }))} />
             <StageNav count={stages.length} index={stageIndex} onStage={goToStage} />
+            <CoverageSection spec={spec} />
             <AssumptionsSection spec={spec} />
           </div>
         }

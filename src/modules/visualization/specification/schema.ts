@@ -10,8 +10,13 @@
  *   template rules are checked by `validation/validate.ts`.
  */
 import { z } from "zod";
+import { CapabilityId } from "@/modules/capabilities/vocabulary";
 
-export const SCHEMA_VERSION = "1.0";
+/**
+ * 1.1 adds `modules`, `request_coverage` and the fidelity levels of PRD §21.8.
+ * Every new field has a default, so 1.0 specifications remain valid.
+ */
+export const SCHEMA_VERSION = "1.1";
 /** Major versions this build can render (PRD §10.5). */
 export const SUPPORTED_MAJOR_VERSIONS = [1] as const;
 
@@ -71,7 +76,8 @@ export const Metadata = z.object({
     .optional(),
   /** How faithful the model is. Shown as the canvas badge on mobile. */
   fidelity: z.object({
-    level: z.enum(["illustrative", "ideal_model"]),
+    /** `ideal_model` is the 1.0 name for `educational`, accepted for stored specs. */
+    level: z.enum(["illustrative", "educational", "physics_based", "ideal_model"]),
     badge: Text(24),
   }),
   created_at: z.iso.datetime().optional(),
@@ -250,6 +256,7 @@ export const BEHAVIOR_TYPES = Behavior.options.map((o) => o.shape.type.value);
 
 export const Animation = z.object({
   id: Id,
+  /** Behaviours or module instances this animation drives. */
   behavior_ids: z.array(Id).min(1),
   /** One cycle at 1× speed. A pendulum cycle is its period. */
   duration: z.discriminatedUnion("kind", [
@@ -349,8 +356,39 @@ export const LearningStage = z.object({
   focus: z.array(Id).max(6).default([]),
   /** Parameter values applied while the stage is active. */
   parameters: z.record(Id, z.union([Finite, Id])).default({}),
-  /** Objects shown or hidden while the stage is active. */
+  /** Objects or module instances shown or hidden while the stage is active. */
   visibility: z.record(Id, z.boolean()).default({}),
+});
+
+// ---------------------------------------------------------------------------
+// Modules and request coverage (PRD §10.6, §10.7)
+// ---------------------------------------------------------------------------
+
+const ConfigValue = z.union([Finite, z.string().max(120), z.boolean(), z.array(z.union([Finite, z.string().max(60)])).max(12)]);
+
+/** One module instance: a registered module, its configuration and its bindings. */
+export const ModuleInstance = z.object({
+  /** Unique within the spec; shares the namespace of object IDs. */
+  id: Id,
+  module: z.object({ id: Id, version: z.string().regex(/^\d+\.\d+$/) }),
+  /** Validated against the module version's own configuration schema. */
+  config: z.record(Id, ConfigValue).default({}),
+  /** Role → object ID, or a list of object IDs for multi-object roles. */
+  bindings: z.record(Id, z.union([Id, z.array(Id).min(1).max(12)])).default({}),
+});
+
+/** How one requested feature was handled. */
+export const RequestCoverage = z.object({
+  /** The feature in short plain language, e.g. "gas flow". */
+  request: Text(80),
+  /** Whether it is the main point of the request. */
+  essential: z.boolean(),
+  status: z.enum(["provided", "partial", "unsupported"]),
+  capabilities: z.array(CapabilityId).max(6).default([]),
+  /** The template ID or module instance IDs that provide it. */
+  provided_by: z.array(Id).max(6).default([]),
+  /** Student-facing reason; required for partial and unsupported. */
+  explanation: Text(200).optional(),
 });
 
 // ---------------------------------------------------------------------------
@@ -368,12 +406,14 @@ export const VisualizationSpec = z.object({
   scene: Scene,
   objects: z.array(VisualObject).min(1).max(40),
   relationships: z.array(Relationship).max(40).default([]),
+  modules: z.array(ModuleInstance).max(8).default([]),
   behaviors: z.array(Behavior).max(20).default([]),
   animations: z.array(Animation).max(4).default([]),
   interactions: Interactions,
   labels: z.array(Label).max(40).default([]),
   learning_stages: z.array(LearningStage).min(1).max(8),
   assets: z.array(Asset).max(10).default([]),
+  request_coverage: z.array(RequestCoverage).max(12).default([]),
   assumptions: z.array(Text(200)).max(8).default([]),
   limitations: z.array(Text(200)).min(1).max(8),
 });
@@ -391,3 +431,5 @@ export type Label = z.infer<typeof Label>;
 export type PropertyValue = z.infer<typeof PropertyValue>;
 export type Scene2D = z.infer<typeof Scene2D>;
 export type Scene3D = z.infer<typeof Scene3D>;
+export type ModuleInstance = z.infer<typeof ModuleInstance>;
+export type RequestCoverage = z.infer<typeof RequestCoverage>;
