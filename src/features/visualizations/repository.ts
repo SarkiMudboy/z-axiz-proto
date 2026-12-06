@@ -13,6 +13,7 @@ import { twoStrokeEngineExample } from "@/modules/templates/two-stroke-engine/ex
 import type { ValidationIssue } from "@/modules/templates/types";
 import type { VisualizationSpec } from "@/modules/visualization/specification/schema";
 import { validateSpecification } from "@/modules/visualization/validation/validate";
+import { ensureFreshSnapshot, mergedValidationRegistries } from "@/server/registry/loader";
 import { getVisualizationRow } from "@/server/repositories/visualizations";
 
 const EXAMPLES: Record<string, unknown> = {
@@ -39,15 +40,22 @@ export async function getVisualization(id: string): Promise<LoadedVisualization 
   const cached = exampleCache.get(id);
   if (cached) return cached;
   const example = EXAMPLES[id];
-  const raw = example ?? (await getVisualizationRow(id))?.spec;
+  if (example) {
+    // Examples use built-in templates/modules only: validate once and cache.
+    const loaded = load(id, example);
+    exampleCache.set(id, loaded);
+    return loaded;
+  }
+  const raw = (await getVisualizationRow(id))?.spec;
   if (!raw) return null;
-  const loaded = load(id, raw);
-  if (example) exampleCache.set(id, loaded);
-  return loaded;
+  // A stored spec may reference a published registry module: validate with the
+  // merged registry so it renders (cloud registry).
+  await ensureFreshSnapshot();
+  return load(id, raw, mergedValidationRegistries());
 }
 
-function load(id: string, raw: unknown): LoadedVisualization {
-  const result = validateSpecification(raw);
+function load(id: string, raw: unknown, registries?: Parameters<typeof validateSpecification>[1]): LoadedVisualization {
+  const result = validateSpecification(raw, registries);
   if (result.ok) return { status: "ok", spec: result.spec, templateVersion: result.template.version };
   if (result.issues.some((i) => i.code === "version")) return { status: "unsupported_version" };
   // Logged for investigation; never shown to the user (RE-11).

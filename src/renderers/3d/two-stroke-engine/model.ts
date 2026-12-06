@@ -141,6 +141,8 @@ export function buildModelEngine(spec: VisualizationSpec, G: Geometry, root: THR
       center: transferPassage.center,
       size: transferPassage.half.multiplyScalar(2).toArray() as [number, number, number],
     },
+    // The electrode gap sits on the axis, just below the head.
+    sparkGap: [0, G.headInner - 0.05, 0],
   };
 
   const groups = new Map<string, THREE.Object3D>();

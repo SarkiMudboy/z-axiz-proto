@@ -235,6 +235,8 @@ export function buildProceduralEngine(spec: VisualizationSpec, G: Geometry, root
     crankcase: { radius: caseR, depth: caseDepth },
     exhaustDuct: { center: [R + wall + portDepth / 2, G.exhaustTop - exhaustH / 2, 0.04], size: [portDepth * 0.96, exhaustH * 0.8, 0.2] },
     transferPassage: { center: [-(R + wall + 0.1), (G.transferTop + 0.1) / 2, 0.0], size: [0.12, G.transferTop - 0.1, 0.21] },
+    // The electrode gap sits on the axis, just below the head.
+    sparkGap: [0, G.headInner - 0.05, 0],
   };
 
   // Points on moving parts go through the part's matrix (local to the root).

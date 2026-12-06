@@ -42,3 +42,7 @@ function newId(prefix: string): string {
 export const newGenerationId = () => newId("gen");
 export const newUploadId = () => newId("upl");
 export const newVisualizationId = () => newId("viz");
+export const newRegistryVersionId = () => newId("rv");
+export const newArtifactId = () => newId("art");
+export const newAuthoringSessionId = () => newId("ses");
+export const newReviewId = () => newId("rev");

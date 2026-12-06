@@ -16,6 +16,8 @@ export type EngineInterfaceContext = {
   /** engine.ports: the passages gas flows through. */
   exhaustDuct: Box;
   transferPassage: Box;
+  /** engine.combustion_chamber: the spark gap, just below the head on the axis. */
+  sparkGap: [number, number, number];
 };
 
 export type ModuleFrame = {

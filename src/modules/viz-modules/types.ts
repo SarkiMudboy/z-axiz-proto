@@ -11,6 +11,7 @@
 import { z } from "zod";
 import { CapabilityId } from "@/modules/capabilities/vocabulary";
 import { InterfaceRef } from "@/modules/capabilities/interfaces";
+import { compileFields, ConfigFields } from "@/modules/schema/config-fields";
 import type { ValidationIssue } from "@/modules/templates/types";
 import type { VisualizationSpec, VisualObject } from "@/modules/visualization/specification/schema";
 import { Fidelity } from "./fidelity";
@@ -46,6 +47,12 @@ export const ModuleManifestData = z
     fidelity: Fidelity,
     /** Trusted implementation key per renderer. */
     implementation: z.partialRecord(RendererKind, z.string()),
+    /**
+     * Declarative configuration schema, for modules authored as data (e.g. from
+     * the studio / database). Built-in manifests use their `config_schema` Zod
+     * object instead; `manifestFromData` compiles this into one at load.
+     */
+    config_fields: ConfigFields.optional(),
     assumptions: z.array(z.string().max(200)).default([]),
     limitations: z.array(z.string().max(200)).default([]),
   })
@@ -70,3 +77,15 @@ export type ModuleManifest<C = Record<string, unknown>> = ModuleManifestData & {
 
 export const moduleKey = (id: string, version: string) => `${id}@${version}`;
 export const majorOf = (version: string) => Number(version.split(".")[0]);
+
+/**
+ * Builds a runtime manifest from a pure-data manifest (e.g. a database row).
+ * The configuration schema is compiled from `config_fields`; data manifests
+ * carry no imperative `rules` (only built-in, code manifests do).
+ */
+export function manifestFromData(data: ModuleManifestData): ModuleManifest {
+  return {
+    ...data,
+    config_schema: (data.config_fields ? compileFields(data.config_fields) : z.object({}).strict()) as z.ZodType<Record<string, unknown>>,
+  };
+}

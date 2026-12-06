@@ -20,12 +20,12 @@
  */
 import { planCapabilities, type CapabilityPlan } from "@/modules/composition/plan";
 import { getTemplate } from "@/modules/templates/registry";
-import { moduleRegistry } from "@/modules/viz-modules/registry";
 import type { VisualizationSpec } from "@/modules/visualization/specification/schema";
 import { validateSpecification } from "@/modules/visualization/validation/validate";
 import { generateSpecification, type SpecSource } from "@/server/ai/services/generate-specification";
 import { understandInput, type ConceptAnalysis } from "@/server/ai/services/understand-input";
 import type { AiImage } from "@/server/ai/types";
+import { ensureFreshSnapshot, mergedModuleLookup, mergedValidationRegistries } from "@/server/registry/loader";
 import { prepareForModel } from "@/server/processing/prepare-image";
 import { verifyUpload } from "@/server/processing/verify-image";
 import { getGeneration, markCompleted, markFailed, savePlan, updateStage } from "@/server/repositories/generations";
@@ -63,6 +63,8 @@ export async function understand(generationId: string): Promise<Understanding> {
   const generation = await getGeneration(generationId);
   if (!generation) throw new GenerationError("error", "Generation not found.", undefined, { retryable: false });
   await updateStage(generationId, "understanding");
+  // Pick up any newly published registry modules before planning (cloud registry).
+  await ensureFreshSnapshot();
 
   let image: AiImage | undefined;
   let filename: string | null = null;
@@ -91,7 +93,7 @@ export async function understand(generationId: string): Promise<Understanding> {
   }
 
   await updateStage(generationId, "planning");
-  const plan = planCapabilities(understood.template, understood.renderer, understood.features, moduleRegistry);
+  const plan = planCapabilities(understood.template, understood.renderer, understood.features, mergedModuleLookup);
   await savePlan(generationId, { features: understood.features, unknown_capabilities: understood.unknownCapabilities, ...plan });
 
   if (plan.unsupportedEssential.length) {
@@ -143,7 +145,7 @@ export async function generate(generationId: string, understanding: Understandin
 /** Persists the visualization and marks the generation completed. */
 export async function persist(generationId: string, spec: unknown): Promise<string> {
   await updateStage(generationId, "preparing");
-  const result = validateSpecification(spec);
+  const result = validateSpecification(spec, mergedValidationRegistries());
   if (!result.ok) {
     throw new GenerationError("error", "The visualization failed validation before persistence.", { issues: result.issues }, { retryable: false });
   }

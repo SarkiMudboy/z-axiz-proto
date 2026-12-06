@@ -8,7 +8,8 @@
  */
 import { getInterface } from "@/modules/capabilities/interfaces";
 import type { CapabilityId } from "@/modules/capabilities/vocabulary";
-import { gasFlowV1 } from "./gas-flow/v1/manifest";
+import { combustionV1 } from "./combustion/v1/manifest";
+import { gasFlowV1, gasFlowV1_1 } from "./gas-flow/v1/manifest";
 import { pistonCrankMotionV1 } from "./piston-crank-motion/v1/manifest";
 import { majorOf, ModuleManifestData, moduleKey, type ModuleManifest } from "./types";
 
@@ -16,6 +17,8 @@ import { majorOf, ModuleManifestData, moduleKey, type ModuleManifest } from "./t
 const MODULES: readonly ModuleManifest[] = [
   pistonCrankMotionV1 as unknown as ModuleManifest,
   gasFlowV1 as unknown as ModuleManifest,
+  gasFlowV1_1 as unknown as ModuleManifest,
+  combustionV1 as unknown as ModuleManifest,
 ];
 
 /** Throws if a manifest is malformed or inconsistent with its interfaces. */

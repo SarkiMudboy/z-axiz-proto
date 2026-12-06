@@ -5,7 +5,7 @@
  * are stored as JSONB. Uploads track the server-issued object key and the
  * result of byte-level verification (PRD §20.4).
  */
-import { index, integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { index, integer, jsonb, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import type { VisualizationSpec } from "@/modules/visualization/specification/schema";
 
 export const uploads = pgTable("uploads", {
@@ -76,6 +76,39 @@ export const visualizations = pgTable("visualizations", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Cloud registry: module/template versions authored outside the codebase and
+ * published to the platform (cloud-registry design). DATA ONLY — the `manifest`
+ * never contains executable code, and its implementation must reference a
+ * trusted bundled key (enforced at ingest and load). The runtime merges
+ * published, signed rows with the built-in registries (server/registry/loader).
+ */
+export const registryVersions = pgTable(
+  "registry_versions",
+  {
+    id: text("id").primaryKey(),
+    kind: text("kind", { enum: ["module", "template"] }).notNull(),
+    /** The module/template id, e.g. "gas-flow". */
+    artifactId: text("artifact_id").notNull(),
+    version: text("version").notNull(),
+    status: text("status", { enum: ["draft", "in_review", "published", "archived"] }).notNull().default("draft"),
+    /** Pure-data manifest (ModuleManifestData, or template data). Never code. */
+    manifest: jsonb("manifest").$type<Record<string, unknown>>().notNull(),
+    contentHash: text("content_hash").notNull(),
+    /** Immutable R2 bundle key, set on publish (PRD §20.7). */
+    bundleObjectKey: text("bundle_object_key"),
+    fidelity: text("fidelity"),
+    /** Set when approved + signed; the runtime loads only signed, published rows. */
+    signedAt: timestamp("signed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("registry_versions_status_idx").on(t.status),
+    uniqueIndex("registry_versions_key_idx").on(t.kind, t.artifactId, t.version),
+  ],
+);
+
 /** PostgreSQL-backed rate limiting (PRD §20.5). One row per key+window. */
 export const rateLimits = pgTable("rate_limits", {
   key: text("key").primaryKey(),
@@ -86,3 +119,4 @@ export const rateLimits = pgTable("rate_limits", {
 export type UploadRow = typeof uploads.$inferSelect;
 export type GenerationRow = typeof generations.$inferSelect;
 export type VisualizationRow = typeof visualizations.$inferSelect;
+export type RegistryVersionRow = typeof registryVersions.$inferSelect;

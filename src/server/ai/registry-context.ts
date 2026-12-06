@@ -15,7 +15,7 @@ import { listTemplates } from "@/modules/templates/registry";
 import { simplePendulumExample } from "@/modules/templates/simple-pendulum/example";
 import { twoStrokeEngineExample } from "@/modules/templates/two-stroke-engine/example";
 import { templateCapabilities, type TemplateDefinition } from "@/modules/templates/types";
-import { listModules } from "@/modules/viz-modules/registry";
+import { mergedListModules, registrySnapshotVersion } from "@/server/registry/loader";
 
 /** A hand-authored, schema-valid example spec per template, used as a few-shot. */
 const EXAMPLES: Record<string, unknown> = {
@@ -28,28 +28,37 @@ const EXAMPLES: Record<string, unknown> = {
 function attachable(t: TemplateDefinition) {
   const out: Record<string, string[]> = {};
   for (const r of t.renderers) {
-    out[r] = [...new Set(listModules().filter((m) => isCompatible(m, t, r)).flatMap((m) => m.provides))];
+    out[r] = [...new Set(mergedListModules().filter((m) => isCompatible(m, t, r)).flatMap((m) => m.provides))];
   }
   return out;
 }
 
 /**
- * The planning context: capability vocabulary and template catalogue with
- * what each template provides itself and what modules can add. Identical for
- * every request, so it is the cached prefix of the understand step.
+ * The planning context: capability vocabulary and template catalogue with what
+ * each template provides itself and what modules (built-in ⊕ published) can
+ * add. Rebuilt only when the registry snapshot changes, so the string stays
+ * byte-identical across requests and keeps the understand step's prompt cache
+ * warm.
  */
-export const PLANNING_CONTEXT: string = JSON.stringify({
-  capability_vocabulary: Object.entries(CAPABILITIES).map(([id, c]) => ({ id, name: c.name, description: c.description })),
-  templates: listTemplates().map((t) => ({
-    id: t.id,
-    name: t.name,
-    subject: t.subject,
-    concepts: t.concepts,
-    renderers: t.renderers,
-    built_in_capabilities: templateCapabilities(t),
-    capabilities_from_modules: attachable(t),
-  })),
-});
+let planningCache: { version: number; value: string } | null = null;
+export function planningContext(): string {
+  const version = registrySnapshotVersion();
+  if (planningCache?.version === version) return planningCache.value;
+  const value = JSON.stringify({
+    capability_vocabulary: Object.entries(CAPABILITIES).map(([id, c]) => ({ id, name: c.name, description: c.description })),
+    templates: listTemplates().map((t) => ({
+      id: t.id,
+      name: t.name,
+      subject: t.subject,
+      concepts: t.concepts,
+      renderers: t.renderers,
+      built_in_capabilities: templateCapabilities(t),
+      capabilities_from_modules: attachable(t),
+    })),
+  });
+  planningCache = { version, value };
+  return value;
+}
 
 /** Configuration surface for the generate step (one per template, cached). */
 const templateContexts = new Map<string, string>();

@@ -21,15 +21,17 @@ import type { TemplateDefinition } from "@/modules/templates/types";
 import { getInterface } from "@/modules/capabilities/interfaces";
 import { capabilityName } from "@/modules/capabilities/vocabulary";
 import { templateCapabilities } from "@/modules/templates/types";
-import { getModule, moduleRegistry } from "@/modules/viz-modules/registry";
 import { SCHEMA_VERSION, type VisualizationSpec } from "@/modules/visualization/specification/schema";
 import { validateSpecification } from "@/modules/visualization/validation/validate";
 import { env } from "@/server/config/env";
 import { GenerationError } from "@/server/generation/errors";
+import { mergedModuleLookup, mergedValidationRegistries } from "@/server/registry/loader";
 import { runAiStep } from "../client";
 import { normalizeSpec } from "../normalize-spec";
 import { exampleForTemplate, templateContext } from "../registry-context";
 import type { ConceptAnalysis } from "./understand-input";
+
+const getModule = mergedModuleLookup.getModule;
 
 export type SpecSource =
   | { kind: "text"; prompt: string; instruction?: string }
@@ -130,7 +132,7 @@ function applyServerFields(raw: unknown, input: GenerateSpecInput): Record<strin
   metadata.source = input.source;
   metadata.created_at = new Date().toISOString();
   spec.metadata = metadata;
-  return applyComposition(spec, input.plan, input.template, moduleRegistry);
+  return applyComposition(spec, input.plan, input.template, mergedModuleLookup);
 }
 
 /** Max model calls: the first attempt plus bounded corrections (VA-06). */
@@ -174,7 +176,7 @@ export async function generateSpecification(input: GenerateSpecInput): Promise<V
     const spec = normalizeSpec(applyServerFields(result.json, input), input.template, input.renderer);
     lastRaw = JSON.stringify(spec);
 
-    const validation = validateSpecification(spec);
+    const validation = validateSpecification(spec, mergedValidationRegistries());
     if (validation.ok) return validation.spec;
 
     lastIssues = validation.issues.map((i) => ({ path: i.path, message: i.message }));

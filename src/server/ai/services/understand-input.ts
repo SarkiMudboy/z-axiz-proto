@@ -16,7 +16,7 @@ import { CapabilityId } from "@/modules/capabilities/vocabulary";
 import type { RequestedFeature } from "@/modules/composition/plan";
 import { latestTemplate } from "@/modules/templates/registry";
 import type { TemplateDefinition } from "@/modules/templates/types";
-import { PLANNING_CONTEXT } from "../registry-context";
+import { planningContext } from "../registry-context";
 import type { AiImage } from "../types";
 import { generateValidated } from "../validate-retry";
 
@@ -84,9 +84,13 @@ function aliasFeatureKeys(v: unknown): unknown {
 const SYSTEM =
   "You are a STEM diagram analyst for an educational visualization tool. You interpret a textbook image and/or a short topic, identify the underlying scientific concept, choose a template from a fixed catalogue, and list the learning features the student asked for. Be precise and scientific. If the input is ambiguous or you are not confident, set uncertain to true and lower confidence rather than guessing. You may ONLY choose templates and capability IDs that appear in the provided context. Respond with a single JSON object and nothing else.";
 
-/** Identical for every request: the cached prefix of this step. */
-const PREFIX = `Registered capabilities and templates (choose only from these):
-${PLANNING_CONTEXT}
+/**
+ * The cached prefix of this step. Rebuilt only when the registry snapshot
+ * changes (new published modules), so repeated requests stay byte-identical and
+ * keep the provider prompt cache warm.
+ */
+const prefix = () => `Registered capabilities and templates (choose only from these):
+${planningContext()}
 
 Return JSON with:
 - analysis: { subject, concept, summary (one sentence a student would understand), components [{name, role}], relationships [{from, to, relation}], suggested_renderer ("2d" or "3d"), confidence (0..1), uncertain (boolean), notes (optional) }
@@ -123,7 +127,7 @@ export async function understandInput(input: UnderstandInput): Promise<Understoo
   const instruction = input.context ? `\nUser instruction: ${input.context}` : "";
   const result = await generateValidated("understand", Understanding, {
     system: SYSTEM,
-    cacheablePrefix: PREFIX,
+    cacheablePrefix: prefix(),
     prompt: `${subject}${instruction}\nUser renderer preference: ${input.preferredRenderer}`,
     image: input.image,
   });
