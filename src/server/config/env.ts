@@ -28,6 +28,13 @@ const EnvSchema = z.object({
   AI_UNDERSTAND_FALLBACK_MODEL: z.string().default("claude-opus-4-8"),
   AI_GENERATE_MODEL: z.string().default("claude-opus-4-8"),
   AI_GENERATE_FALLBACK_MODEL: z.string().default("gemini-2.5-pro"),
+  // The authoring studio: drafts a module/template manifest from intent. Strong
+  // structured output matters most here, so it defaults to Claude Opus.
+  AI_AUTHOR_MODEL: z.string().default("claude-opus-4-8"),
+  AI_AUTHOR_FALLBACK_MODEL: z.string().default("gemini-2.5-pro"),
+  // Secret that gates the authoring studio and review surfaces. Unset → the
+  // studio is closed (routes 404). No user accounts in this phase.
+  STUDIO_SECRET: z.string().optional(),
   // Optional reasoning effort for the generate step (Claude, and OpenAI
   // reasoning models; non-reasoning OpenAI models reject it). Unset
   // keeps the model's default. Lower effort cuts thinking time, and so the

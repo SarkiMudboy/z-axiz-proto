@@ -17,4 +17,11 @@ export type RendererProps = {
   viewCommand: ViewCommand | null;
   /** Narrow (mobile) layout: smaller type and padding. */
   compact: boolean;
+  /**
+   * Resolved `implementation["3d"]` keys for modules not in the built-in
+   * registry (published DB modules, studio drafts), keyed by `id@version`. The
+   * key must still be a bundled, allow-listed implementation; this only tells
+   * the renderer which bundled factory a data-authored module reuses.
+   */
+  moduleImplKeys?: Record<string, string>;
 };

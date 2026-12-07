@@ -33,7 +33,7 @@ async function Viewer({ params }: { params: Promise<{ id: string }> }) {
   if (!loaded) notFound();
   if (loaded.status === "unsupported_version") return <CanvasStatePage state="unsupported_version" />;
   if (loaded.status === "invalid") return <CanvasStatePage state="render_error" />;
-  return <VisualizationViewer spec={loaded.spec} templateVersion={loaded.templateVersion} />;
+  return <VisualizationViewer spec={loaded.spec} templateVersion={loaded.templateVersion} moduleImplKeys={loaded.moduleImplKeys} />;
 }
 
 function ViewerFallback() {

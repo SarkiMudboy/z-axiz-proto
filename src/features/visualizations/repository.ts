@@ -13,7 +13,7 @@ import { twoStrokeEngineExample } from "@/modules/templates/two-stroke-engine/ex
 import type { ValidationIssue } from "@/modules/templates/types";
 import type { VisualizationSpec } from "@/modules/visualization/specification/schema";
 import { validateSpecification } from "@/modules/visualization/validation/validate";
-import { ensureFreshSnapshot, mergedValidationRegistries } from "@/server/registry/loader";
+import { ensureFreshSnapshot, mergedValidationRegistries, moduleImplKey } from "@/server/registry/loader";
 import { getVisualizationRow } from "@/server/repositories/visualizations";
 
 const EXAMPLES: Record<string, unknown> = {
@@ -27,7 +27,7 @@ const EXAMPLES: Record<string, unknown> = {
 const exampleCache = new Map<string, LoadedVisualization>();
 
 export type LoadedVisualization =
-  | { status: "ok"; spec: VisualizationSpec; templateVersion: string }
+  | { status: "ok"; spec: VisualizationSpec; templateVersion: string; moduleImplKeys?: Record<string, string> }
   | { status: "unsupported_version" }
   | { status: "invalid"; issues: ValidationIssue[] };
 
@@ -56,7 +56,19 @@ export async function getVisualization(id: string): Promise<LoadedVisualization 
 
 function load(id: string, raw: unknown, registries?: Parameters<typeof validateSpecification>[1]): LoadedVisualization {
   const result = validateSpecification(raw, registries);
-  if (result.ok) return { status: "ok", spec: result.spec, templateVersion: result.template.version };
+  if (result.ok) {
+    // A stored DB spec may use a published module the client registry lacks;
+    // resolve its bundled impl key here so the renderer can find the factory.
+    let moduleImplKeys: Record<string, string> | undefined;
+    if (registries) {
+      moduleImplKeys = {};
+      for (const m of result.spec.modules) {
+        const key = moduleImplKey(m.module.id, m.module.version, result.spec.renderer);
+        if (key) moduleImplKeys[`${m.module.id}@${m.module.version}`] = key;
+      }
+    }
+    return { status: "ok", spec: result.spec, templateVersion: result.template.version, moduleImplKeys };
+  }
   if (result.issues.some((i) => i.code === "version")) return { status: "unsupported_version" };
   // Logged for investigation; never shown to the user (RE-11).
   console.error(`Visualization ${id} failed validation`, result.issues);

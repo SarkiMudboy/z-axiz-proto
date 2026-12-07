@@ -50,7 +50,16 @@ const prefersReducedMotion = () =>
  * Visualization viewer (PRD §6.3; Figma Viewer section 43:20943).
  * Receives a specification that has already been validated on the server.
  */
-export function VisualizationViewer({ spec, templateVersion }: { spec: VisualizationSpec; templateVersion: string }) {
+export function VisualizationViewer({
+  spec,
+  templateVersion,
+  moduleImplKeys,
+}: {
+  spec: VisualizationSpec;
+  templateVersion: string;
+  /** Pre-resolved bundled impl keys for data-authored modules (studio preview, published DB modules). */
+  moduleImplKeys?: Record<string, string>;
+}) {
   const stages = spec.learning_stages;
   const animation = spec.animations[0];
   const segments = usesSegments(spec);
@@ -177,6 +186,7 @@ export function VisualizationViewer({ spec, templateVersion }: { spec: Visualiza
     labelsVisible,
     viewCommand,
     compact: compactLayout,
+    moduleImplKeys,
   };
   const choice = spec.metadata.renderer_choice;
   const showRendererNotice =

@@ -109,6 +109,45 @@ export const registryVersions = pgTable(
   ],
 );
 
+/**
+ * An authoring-studio session (AI-assisted authoring design). A session is also
+ * the draft artifact: it holds the latest validated manifest and moves through
+ * the review lifecycle (draft → in_review → published | changes_requested).
+ */
+export const authoringSessions = pgTable(
+  "authoring_sessions",
+  {
+    id: text("id").primaryKey(),
+    kind: text("kind", { enum: ["module", "template"] }).notNull().default("module"),
+    title: text("title").notNull().default("Untitled"),
+    status: text("status", { enum: ["draft", "in_review", "changes_requested", "published", "archived"] })
+      .notNull()
+      .default("draft"),
+    /** The latest validated manifest draft (data). Null until the first draft. */
+    manifest: jsonb("manifest").$type<Record<string, unknown>>(),
+    /** The `registry_versions` id once published. */
+    publishedVersionId: text("published_version_id"),
+    /** Reviewer note on request-changes / reject. */
+    reviewNote: text("review_note"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("authoring_sessions_status_idx").on(t.status)],
+);
+
+/** One message in an authoring session's conversation. */
+export const authoringMessages = pgTable(
+  "authoring_messages",
+  {
+    id: text("id").primaryKey(),
+    sessionId: text("session_id").notNull(),
+    role: text("role", { enum: ["user", "assistant"] }).notNull(),
+    content: text("content").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("authoring_messages_session_idx").on(t.sessionId)],
+);
+
 /** PostgreSQL-backed rate limiting (PRD §20.5). One row per key+window. */
 export const rateLimits = pgTable("rate_limits", {
   key: text("key").primaryKey(),
@@ -120,3 +159,5 @@ export type UploadRow = typeof uploads.$inferSelect;
 export type GenerationRow = typeof generations.$inferSelect;
 export type VisualizationRow = typeof visualizations.$inferSelect;
 export type RegistryVersionRow = typeof registryVersions.$inferSelect;
+export type AuthoringSessionRow = typeof authoringSessions.$inferSelect;
+export type AuthoringMessageRow = typeof authoringMessages.$inferSelect;

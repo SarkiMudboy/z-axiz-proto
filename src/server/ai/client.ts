@@ -18,7 +18,7 @@ import { geminiProvider } from "./providers/gemini";
 import { openaiProvider } from "./providers/openai";
 import type { AiProvider, GenerateArgs, GenerateResult, ProviderId } from "./types";
 
-export type AiStep = "understand" | "generate";
+export type AiStep = "understand" | "generate" | "author";
 
 type Target = { provider: AiProvider; model: string };
 type Route = { primary: Target; fallback?: Target };
@@ -42,6 +42,7 @@ function route(primaryModel: string, fallbackModel: string): Route {
 const ROUTES: Record<AiStep, Route> = {
   understand: route(env.AI_UNDERSTAND_MODEL, env.AI_UNDERSTAND_FALLBACK_MODEL),
   generate: route(env.AI_GENERATE_MODEL, env.AI_GENERATE_FALLBACK_MODEL),
+  author: route(env.AI_AUTHOR_MODEL, env.AI_AUTHOR_FALLBACK_MODEL),
 };
 
 export type AiStepResult = GenerateResult & { provider: ProviderId; model: string };

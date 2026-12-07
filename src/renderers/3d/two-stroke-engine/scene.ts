@@ -62,15 +62,20 @@ export function createEngineScene(
   initialBehaviors: readonly Behavior[],
   getPhase: () => number,
   onSelect: (id: string | null) => void,
+  moduleImplKeys?: Record<string, string>,
 ): EngineController {
   const scene3d = spec.scene as Scene3D;
   let G = readGeometry(spec, initialBehaviors);
 
   // Resolve module implementations up front, so a spec without one fails
-  // here rather than after the model loads (RE-13).
+  // here rather than after the model loads (RE-13). Built-ins resolve through
+  // the bundled registry; data-authored modules (not in it) carry a pre-resolved
+  // bundled key — still only a trusted, allow-listed factory, never DB code.
   const moduleFactories: { instance: VisualizationSpec["modules"][number]; factory: Module3DFactory }[] = [];
   for (const m of spec.modules) {
-    const key = getModule(m.module.id, m.module.version)?.implementation["3d"];
+    const key =
+      getModule(m.module.id, m.module.version)?.implementation["3d"] ??
+      moduleImplKeys?.[`${m.module.id}@${m.module.version}`];
     const factory = key ? MODULES_3D[key] : undefined;
     if (!factory) throw new Error(`No 3D implementation for ${m.module.id}@${m.module.version}`);
     if (factory !== "signals") moduleFactories.push({ instance: m, factory });

@@ -19,6 +19,7 @@ export default function EngineRenderer({
   onSelect,
   labelsVisible,
   viewCommand,
+  moduleImplKeys,
 }: RendererProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<SVGSVGElement>(null);
@@ -35,8 +36,14 @@ export default function EngineRenderer({
     const create = SCENES[spec.template.id as keyof typeof SCENES];
     if (!webgl || !containerRef.current || !overlayRef.current) return;
     if (!create) throw new Error(`No 3D scene for template ${spec.template.id}`);
-    controller.current = create(containerRef.current, overlayRef.current, spec, behaviors, clock.getPhase, (id) =>
-      onSelectRef.current(id),
+    controller.current = create(
+      containerRef.current,
+      overlayRef.current,
+      spec,
+      behaviors,
+      clock.getPhase,
+      (id) => onSelectRef.current(id),
+      moduleImplKeys,
     );
     return () => {
       controller.current?.dispose();

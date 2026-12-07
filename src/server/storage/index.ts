@@ -43,6 +43,11 @@ export function createDownloadUrl(key: string): Promise<string> {
   });
 }
 
+/** Writes an object directly from the server (e.g. a published registry bundle). */
+export async function putObject(key: string, body: string | Uint8Array, contentType: string): Promise<void> {
+  await client.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: contentType }));
+}
+
 /** Reads the full object into memory for byte-level verification (PRD §20.4). */
 export async function getObjectBytes(key: string): Promise<Buffer | null> {
   try {
